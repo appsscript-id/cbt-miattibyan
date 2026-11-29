@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CBT TKA SD</title>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
-  <link rel="stylesheet" href="style.css?v=1.4.0">
+  <link rel="stylesheet" href="style.css?v=1.4.2">
 </head>
 <body>
   <div id="toast" class="toast"></div>
@@ -84,6 +84,11 @@
       <button id="guardBtn" class="btn primary" type="button">Mulai ujian</button>
     </div>
   </div>
+  <div id="countdown" class="countdown hidden" aria-live="assertive">
+    <div class="cd-label">Bersiap mengerjakan soal</div>
+    <div id="cdNum" class="cd-num"></div>
+    <div class="cd-hint">Fokus dan kerjakan dengan tenang</div>
+  </div>
   <div id="printArea" class="print-area"></div>
 
   <div id="modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
@@ -96,6 +101,6 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js" defer></script>
-  <script src="app.js?v=1.4.1"></script>
+  <script src="app.js?v=1.4.2"></script>
 </body>
 </html>
