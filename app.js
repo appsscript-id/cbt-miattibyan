@@ -15,6 +15,7 @@ function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&l
 function dateText(v){if(!v)return '-';const d=new Date(v);return isNaN(d)?String(v):d.toLocaleString('id-ID')}
 function toLocalInput(v){const d=new Date(v);if(isNaN(d))return '';const p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`}
 function opt(value,label,selected){return `<option value="${esc(value)}"${selected?' selected':''}>${esc(label)}</option>`}
+function randomToken(){const c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let t='';const a=new Uint32Array(6);crypto.getRandomValues(a);a.forEach(x=>t+=c[x%c.length]);return t}
 function pillStatus(s){return `<span class="pill ${String(s)==='NONAKTIF'?'off':''}">${esc(s||'-')}</span>`}
 /* ---------- Rumus (KaTeX), gambar, modal ---------- */
 const MATH_OPT={delimiters:[{left:'$$',right:'$$',display:true},{left:'\\[',right:'\\]',display:true},{left:'\\(',right:'\\)',display:false},{left:'$',right:'$',display:false}],throwOnError:false,macros:{'\\frac':'\\dfrac'},ignoredTags:['script','noscript','style','textarea','pre','code','option','select','input']};
@@ -24,7 +25,7 @@ function img(url,cls){return String(url||'').trim()?`<img class="${cls||'q-img'}
 function pj(s,d){try{const v=JSON.parse(s||'');return v==null?d:v}catch(e){return d}}
 function debounce(fn,ms){let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>fn(...a),ms)}}
 function openModal(title,html){$('modalTitle').textContent=title;$('modalBody').innerHTML=html;$('modal').classList.remove('hidden');document.body.classList.add('no-scroll');$('modalBody').scrollTop=0;math($('modalBody'))}
-function closeModal(){$('modal').classList.add('hidden');document.body.classList.remove('no-scroll');$('modalBody').innerHTML='';state.modalData=null}
+function closeModal(){if(state.confirmRes){const f=state.confirmRes;state.confirmRes=null;f(false);return}$('modal').classList.add('hidden');document.body.classList.remove('no-scroll');$('modalBody').innerHTML='';state.modalData=null}
 $('modalClose').onclick=closeModal;$('modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('modal').classList.contains('hidden'))closeModal()});
 
@@ -63,20 +64,46 @@ async function readFileRows(file){
   return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:false,defval:''});
 }
 
+/* ---------- Identitas sekolah (menu Pengaturan) ---------- */
+state.sekolah={namaSekolah:'',logo:'',tahunAjaran:'',npsn:'',alamat:''};
+function applyBranding(){
+  const S=state.sekolah,nama=S.namaSekolah||'';
+  document.querySelectorAll('[data-brand-logo]').forEach(el=>{el.innerHTML=S.logo?`<img src="${esc(driveUrl(S.logo))}" alt="Logo">`:'CBT';el.classList.toggle('has-logo',!!S.logo)});
+  document.querySelectorAll('[data-school-name]').forEach(el=>el.textContent=nama||(el.closest('.sidebar')?'Panel Sekolah':''));
+  document.querySelectorAll('[data-school-name-eyebrow]').forEach(el=>el.textContent=nama?nama.toUpperCase():'COMPUTER BASED TEST');
+  document.querySelectorAll('[data-school-name-exam]').forEach(el=>el.textContent=nama||'CBT TKA SD');
+  document.querySelectorAll('[data-school-meta]').forEach(el=>el.textContent=[S.tahunAjaran?'Tahun ajaran '+S.tahunAjaran:'',S.npsn?'NPSN '+S.npsn:''].filter(Boolean).join(' · '));
+  document.title=nama?'CBT TKA SD · '+nama:'CBT TKA SD';
+}
+async function loadBranding(){
+  try{const c=JSON.parse(localStorage.getItem('cbt_sekolah')||'null');if(c){state.sekolah=c;applyBranding()}}catch(e){}
+  try{const r=await call('apiPublicSettings');if(r){state.sekolah=r;applyBranding();try{localStorage.setItem('cbt_sekolah',JSON.stringify(r))}catch(e){}}}catch(e){}
+}
+loadBranding();
+
+/* ---------- Konfirmasi dalam halaman (tidak memakai confirm() agar layar penuh tidak keluar) ---------- */
+function confirmBox(title,html,okText='Ya, lanjutkan',danger){
+  return new Promise(res=>{
+    openModal(title,`<div class="confirm-body">${html}</div><div class="form-actions confirm-actions"><button type="button" class="btn light" data-cf="0">Batal</button><button type="button" class="btn ${danger?'danger-solid':'primary'}" data-cf="1">${esc(okText)}</button></div>`);
+    state.confirmRes=v=>{state.confirmRes=null;closeModal();res(v)};
+  });
+}
+
 /* ---------- Login / logout ---------- */
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();try{const r=await call('apiLogin',$('username').value,$('password').value,$('loginRole').value);state.token=r.token;state.profile=r.profile;if(r.profile.role==='SISWA'){await loadStudent();}else{ $('adminName').textContent=r.profile.nama;$('adminAvatar').textContent=(r.profile.nama||'A').charAt(0).toUpperCase();show('adminView');await adminPage('dashboard');}}catch(err){toast(err.message)}});
 $('adminLogout').onclick=logout;$('studentLogout').onclick=logout;
-async function logout(){try{await call('apiLogout',state.token)}catch(e){}state.token=null;state.profile=null;state.exam=null;state.dash=null;state.hasil=null;state.adminData=null;state.list={};state.edit={};state.importPrev=null;state.importRes=null;state.hasilFilter={jadwalId:'',kelasId:''};state.qImportPrev=null;state.qImportRes=null;state.pkg=null;closeModal();clearInterval(state.timer);show('loginView');$('loginForm').reset()}
+$('studentPw').onclick=()=>openModal('Ganti password',`<form id="spwForm" class="form-grid one-col"><div><label>Password lama</label><input type="password" name="lama" required autocomplete="current-password"></div><div><label>Password baru (min. 6 karakter)</label><input type="password" name="baru" required minlength="6" autocomplete="new-password"></div><div><label>Ulangi password baru</label><input type="password" name="baru2" required minlength="6" autocomplete="new-password"></div><div class="form-actions"><button class="btn primary">Simpan password</button></div></form>`);
+async function logout(){try{await call('apiLogout',state.token)}catch(e){}state.token=null;state.profile=null;state.exam=null;state.dash=null;state.hasil=null;state.adminData=null;state.list={};state.edit={};state.importPrev=null;state.importRes=null;state.hasilFilter={jadwalId:'',kelasId:''};state.qImportPrev=null;state.qImportRes=null;state.pkg=null;state.kartu=null;closeModal();clearInterval(state.timer);clearInterval(state.dashTimer);guardStop();show('loginView');$('loginForm').reset()}
 $('adminNav').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b)adminPage(b.dataset.page)});
 
 /* ---------- Navigasi admin ---------- */
 async function adminPage(page,force){
   document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
-  const names={dashboard:'Dashboard',students:'Data Siswa',classes:'Data Kelas',questions:'Bank Soal',stimulus:'Teks Bacaan',packages:'Paket Ujian',schedules:'Jadwal Ujian',results:'Hasil Ujian',account:'Akun Admin'};
+  const names={dashboard:'Dashboard',students:'Data Siswa',classes:'Data Kelas',questions:'Bank Soal',stimulus:'Teks Bacaan',packages:'Paket Ujian',schedules:'Jadwal Ujian',results:'Hasil Ujian',cards:'Kartu Peserta',settings:'Pengaturan',account:'Akun Admin'};
   $('pageTitle').textContent=names[page]||'Dashboard';
   try{
-    const PD={students:['siswa','kelas'],classes:['kelas'],questions:['soal','opsi','stimulus'],stimulus:['stimulus','soal'],packages:['paket','soal','stimulus'],schedules:['paket','jadwal'],results:['jadwal','kelas']};
-    const tk=state.navTicket=(state.navTicket||0)+1;
+    const PD={students:['siswa','kelas'],classes:['kelas'],questions:['soal','opsi','stimulus'],stimulus:['stimulus','soal'],packages:['paket','soal','stimulus'],schedules:['paket','jadwal'],results:['jadwal','kelas'],cards:['kelas','siswa']};
+    const tk=state.navTicket=(state.navTicket||0)+1;clearInterval(state.dashTimer);
     if(force||!state.adminData)state.adminData={};
     if(page==='dashboard'&&!state.dash)$('adminContent').innerHTML='<div class="empty">Memuat data...</div>';
     const need=(PD[page]||[]).filter(k=>!(k in state.adminData));
@@ -96,10 +123,43 @@ async function adminPage(page,force){
     if(page==='schedules')renderSchedules();
     if(page==='results')await loadResults(true);
     if(page==='account')renderAccount();
+    if(page==='cards')renderCards();
+    if(page==='settings')await renderSettings(tk);
   }catch(e){toast(e.message)}
 }
-function paintDashboard(d){$('adminContent').innerHTML=`<div class="page-head"><div><h3>Ringkasan aktivitas</h3><p>Pantau data peserta dan pelaksanaan ujian sekolah.</p></div><span class="pill">Sistem aktif</span></div><div class="stats">${[['Total Siswa',d.siswa,'♙'],['Bank Soal',d.soal,'✎'],['Paket Ujian',d.paket,'▣'],['Sesi Berlangsung',d.sesiAktif,'◷']].map(x=>`<div class="panel stat"><span class="stat-icon">${x[2]}</span><span>${x[0]}</span><strong>${x[1]}</strong></div>`).join('')}</div><div class="panel table-panel"><h3>Hasil ujian terbaru</h3>${table(['Nama Siswa','Mata Pelajaran','Nilai','Waktu'],d.hasilTerbaru.map(x=>[esc(x.nama),esc(x.mapel),x.nilai,dateText(x.tanggal)]))}</div>`}
-async function renderDashboard(tk){if(state.dash)paintDashboard(state.dash);const d=await call('apiAdminDashboard',state.token);state.dash=d;if(tk===state.navTicket)paintDashboard(d)}
+function chartBars(items,opt={}){
+  const max=Math.max(1,...items.map(x=>x.v)),showVal=items.length<=14;
+  return `<div class="vchart" role="img" aria-label="${esc(opt.label||'')}">${items.map(x=>`<div class="vcol" data-tip="${esc(x.tip||(x.l+': '+x.v))}"><span class="vval">${showVal&&x.v?x.v:''}</span><span class="vbar" style="height:${x.v?Math.max(2,x.v/max*100):0}%"></span><span class="vlab">${esc(x.l)}</span></div>`).join('')}</div>`;
+}
+function chartHBars(items,max){
+  if(!items.length)return '<div class="empty">Belum ada data.</div>';
+  return `<div class="hchart">${items.map(x=>`<div class="hrow" data-tip="${esc(x.tip||'')}"><span class="hlab">${esc(x.l)}</span><span class="htrack"><span class="hbar" style="width:${Math.max(1,x.v/(max||100)*100)}%"></span></span><b class="hval">${x.v}</b></div>`).join('')}</div>`;
+}
+function sisaText(ms){if(ms<=0)return '<span class="pill off">habis</span>';const m=Math.floor(ms/60000),d=Math.floor(ms%60000/1000);return `${m}:${String(d).padStart(2,'0')}`}
+function paintDashboard(d){
+  const off=(d.serverNow||Date.now())-Date.now(),ada=d.totalHasil>0;
+  const jad=(d.jadwalAktif||[]).length?`<div class="panel table-panel dash-block"><div class="list-head"><h3>Jadwal berlangsung</h3><span class="muted tiny">Bacakan token ini kepada peserta</span></div><div class="token-grid">${d.jadwalAktif.map(j=>`<div class="token-card"><div class="muted tiny">${esc(j.nama)}</div><div class="token-big">${esc(j.token||'—')}</div><div class="muted tiny">${j.token?'':'tanpa token · '}selesai ${dateText(j.selesai)}</div></div>`).join('')}</div></div>`:'';
+  const live=(d.live||[]).length?`<div class="panel table-panel dash-block"><div class="list-head"><h3>Sedang ujian (${d.live.length})</h3><button class="btn light small-btn" onclick="refreshDashboard(true)">↻ Muat ulang</button></div>${table(['Nama','Kelas','Jadwal','Progres','Sisa waktu','Pelanggaran'],d.live.map(x=>[esc(x.nama),esc(x.kelas),esc(x.jadwal),`<div class="mini-prog"><span style="width:${x.total?Math.round(x.terjawab/x.total*100):0}%"></span></div><span class="tiny">${x.terjawab}/${x.total}</span>`,`<span data-until="${x.selesaiMs-off}">${sisaText(x.selesaiMs-(Date.now()+off))}</span>`,x.pelanggaran?`<span class="pill off">${x.pelanggaran}×</span>`:'<span class="muted">0</span>']))}<p class="tiny muted">Diperbarui otomatis tiap 30 detik.</p></div>`:'';
+  const S=['0–9','10–19','20–29','30–39','40–49','50–59','60–69','70–79','80–89','90–100'];
+  const H=(d.harian||[]).map(x=>{const [y,mo,da]=String(x.tanggal).slice(0,10).split('-').map(Number),t=new Date(y,mo-1,da);return {l:String(da),v:x.n,tip:t.toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long'})+': '+x.n+' ujian selesai'}});
+  const charts=ada?`<div class="chart-grid">
+    <div class="panel table-panel"><h3>Sebaran nilai</h3><p class="tiny muted chart-sub">Jumlah hasil ujian per rentang nilai · ${d.totalHasil} hasil</p>${chartBars((d.sebaran||[]).map((v,i)=>({l:S[i],v,tip:'Nilai '+S[i]+': '+v+' hasil'})),{label:'Sebaran nilai'})}</div>
+    <div class="panel table-panel"><h3>Ujian selesai per hari</h3><p class="tiny muted chart-sub">14 hari terakhir · angka di bawah = tanggal</p>${chartBars(H,{label:'Ujian per hari'})}</div>
+    <div class="panel table-panel"><h3>Rata-rata nilai per kelas</h3><p class="tiny muted chart-sub">Skala 0–100</p>${chartHBars((d.perKelas||[]).map(x=>({l:x.label,v:x.rata,tip:x.label+': rata-rata '+x.rata+' dari '+x.n+' hasil'})),100)}</div>
+    <div class="panel table-panel"><h3>Rata-rata per mata pelajaran</h3><p class="tiny muted chart-sub">Rata-rata keseluruhan ${d.rata}</p><div class="mapel-tiles">${(d.perMapel||[]).map(x=>`<div class="mapel-tile"><span class="muted tiny">${esc(x.label)}</span><strong>${x.rata}</strong><span class="muted tiny">${x.n} hasil</span></div>`).join('')||'<div class="empty">Belum ada data.</div>'}</div></div>
+  </div>`:'<div class="panel empty dash-block">Grafik akan muncul setelah ada siswa yang menyelesaikan ujian.</div>';
+  $('adminContent').innerHTML=`<div class="page-head"><div><h3>Ringkasan aktivitas</h3><p>Pantau data peserta dan pelaksanaan ujian sekolah.</p></div><button class="btn light small-btn" onclick="refreshDashboard(true)">↻ Muat ulang</button></div><div class="stats">${[['Total Siswa',d.siswa,'♙'],['Bank Soal',d.soal,'✎'],['Paket Ujian',d.paket,'▣'],['Sesi Berlangsung',d.sesiAktif,'◷']].map(x=>`<div class="panel stat"><span class="stat-icon">${x[2]}</span><span>${x[0]}</span><strong>${x[1]}</strong></div>`).join('')}</div>${jad}${live}${charts}<div class="panel table-panel dash-block"><h3>Hasil ujian terbaru</h3>${table(['Nama Siswa','Mata Pelajaran','Nilai','Waktu'],d.hasilTerbaru.map(x=>[esc(x.nama),esc(x.mapel),x.nilai,dateText(x.tanggal)]))}</div>`;
+}
+async function renderDashboard(tk){
+  if(state.dash)paintDashboard(state.dash);
+  const d=await call('apiAdminDashboard',state.token);state.dash=d;if(tk!==state.navTicket)return;paintDashboard(d);
+  clearInterval(state.dashTimer);
+  state.dashTimer=setInterval(()=>{if(tk!==state.navTicket||$('adminView').classList.contains('hidden')){clearInterval(state.dashTimer);return}
+    document.querySelectorAll('[data-until]').forEach(el=>el.innerHTML=sisaText(Number(el.dataset.until)-Date.now()));
+    if((state.dashTick=(state.dashTick||0)+1)%30===0)refreshDashboard(!!(state.dash&&state.dash.live&&state.dash.live.length),true);
+  },1000);
+}
+async function refreshDashboard(force,silent){const tk=state.navTicket;try{const d=await call('apiAdminDashboard',state.token,!!force);state.dash=d;if(tk===state.navTicket&&!$('adminContent').querySelector('form'))paintDashboard(d);if(!silent)toast('Dashboard diperbarui')}catch(e){if(!silent)toast(e.message)}}
 function table(headers,rows){if(!rows.length)return '<div class="empty">Belum ada data.</div>';return `<div class="table-wrap"><table class="data-table"><thead><tr>${headers.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(x=>`<td>${x??'-'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`}
 function pageHead(title,desc,button=''){return `<div class="page-head"><div><h3>${title}</h3><p>${desc}</p></div>${button}</div>`}
 
@@ -143,12 +203,12 @@ $('adminContent').addEventListener('click',async e=>{
     else if(act==='cancel'){state.edit[t]=null;await adminPage(TBL[t].page)}
     else if(act==='status'){
       const rec=state.adminData[T.key].find(r=>String(r[T.id])===id),to=b.dataset.to;
-      if(to==='NONAKTIF'&&!confirm(`Nonaktifkan "${T.name(rec)}"? Data tetap tersimpan dan bisa diaktifkan lagi.`))return;
+      if(to==='NONAKTIF'&&!await confirmBox('Nonaktifkan data',`Nonaktifkan <b>${esc(T.name(rec))}</b>? Data tetap tersimpan dan bisa diaktifkan lagi.`,'Nonaktifkan',true))return;
       await call('apiSetStatus',state.token,t,id,to);toast(to==='AKTIF'?'Data diaktifkan':'Data dinonaktifkan');await adminPage(T.page,true);
     }
     else if(act==='del'){
       const rec=state.adminData[T.key].find(r=>String(r[T.id])===id);
-      if(!confirm(`Hapus permanen "${T.name(rec)}"? Tindakan ini tidak dapat dibatalkan.`))return;
+      if(!await confirmBox('Hapus permanen',`Hapus permanen <b>${esc(T.name(rec))}</b>? Tindakan ini tidak dapat dibatalkan.`,'Hapus',true))return;
       await call('apiDeleteData',state.token,t,id);
       if(state.edit[t]&&String(state.edit[t][T.id])===id)state.edit[t]=null;
       toast('Data dihapus');await adminPage(T.page,true);
@@ -166,7 +226,9 @@ $('adminContent').addEventListener('click',async e=>{
     else if(act==='clearqimport'){state.qImportRes=null;renderQuestions()}
     else if(act==='clearimport'){state.importRes=null;renderStudents()}
     else if(act==='tpl'){downloadTable('template_import_siswa',[['Nama','Username','NISN','NIS','Kelas','JK','Password'],['Contoh Siswa','contoh01','0012345678','1234','VI-A','L','']])}
-    else if(act==='gentoken'){const f=b.closest('form').elements.token,c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<6;i++)s+=c[Math.floor(Math.random()*c.length)];f.value=s}
+    else if(act==='gentoken'){b.closest('form').elements.token.value=randomToken()}
+    else if(act==='regentoken'){const rec=state.adminData.jadwal.find(r=>r.JadwalID===id);if(!await confirmBox('Buat token baru',`Token lama untuk <b>${esc(rec.NamaJadwal)}</b> tidak berlaku lagi. Siswa yang sudah mulai ujian tidak terpengaruh.`,'Buat token baru'))return;const r=await call('apiRegenToken',state.token,id);toast('Token baru: '+r.token);await adminPage('schedules',true)}
+    else if(act==='kartuimport'){printCards(state.importRes.ok.map(x=>({nama:x.nama,username:x.username,password:x.password,kelas:x.kelas,nisn:''})),true)}
   }catch(err){toast(err.message)}
 });
 
@@ -186,7 +248,7 @@ function renderStudents(){
 }
 function importPanel(kelas){
   const res=state.importRes;
-  const resultHtml=res?`<div class="info-box"><b>Hasil import:</b> ${res.ok.length} berhasil, ${res.fail.length} gagal.${res.ok.length?`<div class="form-actions"><button type="button" class="btn primary small-btn" data-act="dlakun">Unduh daftar akun (username &amp; password)</button><button type="button" class="btn light small-btn" data-act="clearimport">Tutup</button></div><p class="tiny muted">Simpan file ini. Password tidak dapat dilihat lagi setelah halaman ditutup.</p>`:`<div class="form-actions"><button type="button" class="btn light small-btn" data-act="clearimport">Tutup</button></div>`}${res.fail.length?table(['Baris','Nama','Penyebab'],res.fail.map(f=>[f.baris,esc(f.nama||'-'),esc(f.error)])):''}</div>`:'';
+  const resultHtml=res?`<div class="info-box"><b>Hasil import:</b> ${res.ok.length} berhasil, ${res.fail.length} gagal.${res.ok.length?`<div class="form-actions"><button type="button" class="btn primary small-btn" data-act="dlakun">Unduh daftar akun (username &amp; password)</button><button type="button" class="btn light small-btn" data-act="kartuimport">Cetak kartu peserta</button><button type="button" class="btn light small-btn" data-act="clearimport">Tutup</button></div><p class="tiny muted">Simpan file ini. Password tidak dapat dilihat lagi setelah halaman ditutup.</p>`:`<div class="form-actions"><button type="button" class="btn light small-btn" data-act="clearimport">Tutup</button></div>`}${res.fail.length?table(['Baris','Nama','Penyebab'],res.fail.map(f=>[f.baris,esc(f.nama||'-'),esc(f.error)])):''}</div>`:'';
   return `<div class="panel form-panel"><h3>Import siswa dari Excel / CSV</h3><p class="muted tiny">Baris pertama berisi judul kolom: <b>Nama, Username, NISN, NIS, Kelas, JK, Password</b>. Username kosong = memakai NISN. Password kosong = dibuat acak otomatis. Kolom Kelas diisi nama kelas persis seperti di Data Kelas.</p><div class="form-grid"><div><label>File (.xlsx, .xls, .csv)</label><input type="file" id="importFile" accept=".xlsx,.xls,.csv"></div><div><label>Kelas default (jika kolom Kelas kosong)</label><select id="importKelas">${opt('','- tidak ada -',true)}${kelas.map(k=>opt(k.KelasID,k.NamaKelas,false)).join('')}</select></div></div><div class="form-actions"><button type="button" class="btn light" data-act="tpl">Unduh template</button><button type="button" class="btn primary" id="importGo" disabled>Mulai import</button></div><div id="importInfo">${resultHtml}</div></div>`;
 }
 function bindImport(){
@@ -235,7 +297,7 @@ function downloadAkun(){
 function renderClasses(){
   const d=state.adminData,ed=state.edit.kelas,v=ed||{};
   $('adminContent').innerHTML=pageHead('Data kelas','Buat dan kelola rombongan belajar peserta.')
-  +`<div class="panel form-panel"><h3>${formTitle('kelas','kelas')}</h3><form id="classForm" class="form-grid"><div><label>Nama kelas *</label><input name="nama" placeholder="Contoh: VI-A" required value="${esc(v.NamaKelas||'')}"></div><div><label>Tahun ajaran</label><input name="tahun" value="${esc(v.TahunAjaran||'2026/2027')}"></div><div><label>Wali kelas</label><input name="wali" value="${esc(v.WaliKelas||'')}"></div><div class="form-actions"><button class="btn primary">${ed?'Simpan perubahan':'Simpan kelas'}</button>${cancelBtn('kelas')}</div></form></div>`
+  +`<div class="panel form-panel"><h3>${formTitle('kelas','kelas')}</h3><form id="classForm" class="form-grid"><div><label>Nama kelas *</label><input name="nama" placeholder="Contoh: VI-A" required value="${esc(v.NamaKelas||'')}"></div><div><label>Tahun ajaran</label><input name="tahun" value="${esc(v.TahunAjaran||state.sekolah.tahunAjaran||'2026/2027')}"></div><div><label>Wali kelas</label><input name="wali" value="${esc(v.WaliKelas||'')}"></div><div class="form-actions"><button class="btn primary">${ed?'Simpan perubahan':'Simpan kelas'}</button>${cancelBtn('kelas')}</div></form></div>`
   +listPanel('kelas','Daftar kelas',['Nama Kelas','Tahun Ajaran','Wali Kelas','Status','Aksi'],d.kelas,k=>[k.NamaKelas,k.WaliKelas,k.TahunAjaran].join(' '),
     k=>[esc(k.NamaKelas),esc(k.TahunAjaran),esc(k.WaliKelas),pillStatus(k.Status),actBtns('kelas',k.KelasID,k.Status)]);
   paintList('kelas');
@@ -436,9 +498,9 @@ function renderSchedules(){
   const paket=d.paket.filter(p=>p.Status!=='NONAKTIF'||p.PaketID===v.PaketID);
   const pName=id=>(d.paket.find(p=>p.PaketID===id)||{}).NamaPaket||'-';
   $('adminContent').innerHTML=pageHead('Jadwal ujian','Tentukan rentang waktu peserta dapat memulai ujian.')
-  +`<div class="panel form-panel"><h3>${formTitle('jadwal','jadwal')}</h3>${paket.length?'':'<div class="notice">Buat paket ujian terlebih dahulu.</div>'}<form id="scheduleForm" class="form-grid"><div><label>Paket ujian *</label><select name="paketId" required>${paket.map(p=>opt(p.PaketID,p.NamaPaket,p.PaketID===v.PaketID)).join('')}</select></div><div><label>Nama jadwal *</label><input name="nama" required placeholder="Contoh: Simulasi TKA Gelombang 1" value="${esc(v.NamaJadwal||'')}"></div><div><label>Mulai *</label><input name="mulai" type="datetime-local" required value="${ed?toLocalInput(v.TanggalMulai):''}"></div><div><label>Selesai *</label><input name="selesai" type="datetime-local" required value="${ed?toLocalInput(v.TanggalSelesai):''}"></div><div><label>Token (opsional)</label><div class="inline-field"><input name="token" value="${esc(v.TokenUjian||'')}"><button type="button" class="btn light small-btn" data-act="gentoken">Acak</button></div></div><div class="form-actions"><button class="btn primary">${ed?'Simpan perubahan':'Simpan jadwal'}</button>${cancelBtn('jadwal')}</div></form></div>`
+  +`<div class="panel form-panel"><h3>${formTitle('jadwal','jadwal')}</h3>${paket.length?'':'<div class="notice">Buat paket ujian terlebih dahulu.</div>'}<form id="scheduleForm" class="form-grid"><div><label>Paket ujian *</label><select name="paketId" required>${paket.map(p=>opt(p.PaketID,p.NamaPaket,p.PaketID===v.PaketID)).join('')}</select></div><div><label>Nama jadwal *</label><input name="nama" required placeholder="Contoh: Simulasi TKA Gelombang 1" value="${esc(v.NamaJadwal||'')}"></div><div><label>Mulai *</label><input name="mulai" type="datetime-local" required value="${ed?toLocalInput(v.TanggalMulai):''}"></div><div><label>Selesai *</label><input name="selesai" type="datetime-local" required value="${ed?toLocalInput(v.TanggalSelesai):''}"></div><div><label>Token (opsional)</label><div class="inline-field"><input name="token" value="${esc(ed?(v.TokenUjian||''):randomToken())}" placeholder="Kosongkan = tanpa token"><button type="button" class="btn light small-btn" data-act="gentoken">Acak</button></div></div><div class="form-actions"><button class="btn primary">${ed?'Simpan perubahan':'Simpan jadwal'}</button>${cancelBtn('jadwal')}</div></form></div>`
   +listPanel('jadwal','Daftar jadwal',['Nama Jadwal','Paket','Mulai','Selesai','Token','Status','Aksi'],d.jadwal,j=>[j.NamaJadwal,pName(j.PaketID)].join(' '),
-    j=>[esc(j.NamaJadwal),esc(pName(j.PaketID)),dateText(j.TanggalMulai),dateText(j.TanggalSelesai),esc(j.TokenUjian||'-'),pillStatus(j.Status),actBtns('jadwal',j.JadwalID,j.Status)]);
+    j=>[esc(j.NamaJadwal),esc(pName(j.PaketID)),dateText(j.TanggalMulai),dateText(j.TanggalSelesai),esc(j.TokenUjian||'-'),pillStatus(j.Status),actBtns('jadwal',j.JadwalID,j.Status,`<button class="btn light mini" data-act="regentoken" data-id="${esc(j.JadwalID)}">Token baru</button>`)]);
   paintList('jadwal');
   $('scheduleForm').onsubmit=async e=>{e.preventDefault();const x=Object.fromEntries(new FormData(e.target));if(ed)x.id=ed.JadwalID;try{await call('apiSaveSchedule',state.token,x);toast(ed?'Perubahan tersimpan':'Jadwal tersimpan');state.edit.jadwal=null;adminPage('schedules',true)}catch(err){toast(err.message)}};
 }
@@ -457,7 +519,7 @@ function paintResults(){
   const h=state.hasil,ad=state.adminData||{},F=state.hasilFilter;
   const filters=`<div class="panel form-panel filters"><div><label>Jadwal</label><select id="fJadwal">${opt('','Semua jadwal',!F.jadwalId)}${(ad.jadwal||[]).map(j=>opt(j.JadwalID,j.NamaJadwal,j.JadwalID===F.jadwalId)).join('')}</select></div><div><label>Kelas</label><select id="fKelas">${opt('','Semua kelas',!F.kelasId)}${(ad.kelas||[]).map(k=>opt(k.KelasID,k.NamaKelas,k.KelasID===F.kelasId)).join('')}</select></div><div class="filter-actions"><button class="btn light" onclick="loadResults(true)">Muat ulang</button><button class="btn primary" onclick="exportHasil()">Ekspor Excel</button><button class="btn light" onclick="analisisSoal()" ${F.jadwalId?'':'title="Pilih jadwal dulu"'}>Analisis soal</button><button class="btn light" onclick="tutupSesi()">Tutup sesi kedaluwarsa</button></div></div>`;
   $('adminContent').innerHTML=pageHead('Hasil ujian','Menampilkan '+h.rows.length+' dari '+h.total+' hasil'+((F.jadwalId||F.kelasId)?' (terfilter)':' terbaru')+'. Klik Detail untuk melihat jawaban siswa.')+filters
-  +`<div class="panel table-panel"><h3>Rekap hasil</h3>${table(['Nama Siswa','Kelas','Mata Pelajaran','Benar','Salah','Kosong','Nilai','Waktu selesai','Aksi'],h.rows.map(x=>[esc(x.namaSiswa),esc(x.namaKelas),esc(x.MataPelajaran),x.JumlahBenar,x.JumlahSalah,x.JumlahKosong,x.Nilai,dateText(x.WaktuSelesai),`<button class="btn light mini" data-act="detail" data-id="${esc(x.SesiID)}">Detail</button>`]))}${h.rows.length<h.total?'<div class="center" style="margin-top:14px"><button class="btn light" onclick="loadResults()">Muat lebih banyak</button></div>':''}</div>`;
+  +`<div class="panel table-panel"><h3>Rekap hasil</h3>${table(['Nama Siswa','Kelas','Mata Pelajaran','Benar','Salah','Kosong','Nilai','Pelanggaran','Waktu selesai','Aksi'],h.rows.map(x=>[esc(x.namaSiswa),esc(x.namaKelas),esc(x.MataPelajaran),x.JumlahBenar,x.JumlahSalah,x.JumlahKosong,x.Nilai,Number(x.Pelanggaran)?`<span class="pill off">${Number(x.Pelanggaran)}×</span>`:'<span class="muted">0</span>',dateText(x.WaktuSelesai),`<button class="btn light mini" data-act="detail" data-id="${esc(x.SesiID)}">Detail</button>`]))}${h.rows.length<h.total?'<div class="center" style="margin-top:14px"><button class="btn light" onclick="loadResults()">Muat lebih banyak</button></div>':''}</div>`;
   const apply=()=>{state.hasilFilter={jadwalId:$('fJadwal').value,kelasId:$('fKelas').value};loadResults(true)};
   $('fJadwal').onchange=apply;$('fKelas').onchange=apply;
 }
@@ -468,13 +530,15 @@ async function exportHasil(){
   }catch(e){toast(e.message)}
 }
 async function tutupSesi(){
-  if(!confirm('Tutup semua sesi ujian yang waktunya sudah habis? Jawaban yang sudah tersimpan akan dinilai.'))return;
+  if(!await confirmBox('Tutup sesi kedaluwarsa','Tutup semua sesi ujian yang waktunya sudah habis? Jawaban yang sudah tersimpan akan dinilai.','Tutup sesi'))return;
   try{const r=await call('apiTutupSesiKedaluwarsa',state.token);state.dash=null;toast(r.ditutup+' sesi ditutup');loadResults(true)}catch(e){toast(e.message)}
 }
 async function detailHasil(sesiId){
   toast('Memuat detail jawaban...');
   const r=await call('apiDetailHasil',state.token,sesiId);
-  openModal('Detail jawaban siswa',reviewHtml(r,true));
+  const JP={PINDAH_TAB:'Pindah tab / aplikasi',KELUAR_LAYAR_PENUH:'Keluar dari layar penuh',KEHILANGAN_FOKUS:'Jendela lain dibuka'};
+  const plg=(r.pelanggaran||[]).length?`<details class="plg-log"><summary>⚠ ${r.pelanggaran.length} pelanggaran tercatat</summary>${table(['Waktu','Jenis'],r.pelanggaran.map(x=>[dateText(x.waktu),esc(JP[x.jenis]||x.jenis)]))}</details>`:'';
+  openModal('Detail jawaban siswa',reviewHtml(r,true).replace('</div></div>','</div></div>'+plg));
 }
 const kesukaran=p=>p<30?'Sukar':p<=70?'Sedang':'Mudah';
 async function analisisSoal(){
@@ -493,7 +557,9 @@ function exportAnalisis(){
   downloadTable('analisis_soal_'+String(r.jadwal).replace(/[^\w-]+/g,'_'),[['No','Materi','Tipe','Pertanyaan','Kunci','Peserta','Benar','Salah','Kosong','% Benar','Kesukaran','Sebaran'],
     ...r.soal.map((s,i)=>[i+1,s.materi,s.tipe,s.pertanyaan,s.kunci,s.n,s.benar,s.salah,s.kosong,s.persen,kesukaran(s.persen),Object.keys(s.dist).sort().map(k=>k+': '+s.dist[k]).join(', ')])]);
 }
-$('modalBody').addEventListener('click',e=>{const b=e.target.closest('[data-mact]');if(!b)return;if(b.dataset.mact==='exportAnalisis')exportAnalisis()});
+$('modalBody').addEventListener('click',e=>{const c=e.target.closest('[data-cf]');if(c&&state.confirmRes){state.confirmRes(c.dataset.cf==='1');return}const b=e.target.closest('[data-mact]');if(!b)return;if(b.dataset.mact==='exportAnalisis')exportAnalisis()});
+$('modalBody').addEventListener('submit',async e=>{if(e.target.id!=='spwForm')return;e.preventDefault();const x=Object.fromEntries(new FormData(e.target));if(x.baru!==x.baru2){toast('Password baru dan pengulangannya tidak sama.');return}
+  const btn=e.target.querySelector('button.primary');btn.disabled=true;try{await call('apiStudentChangePassword',state.token,x.lama,x.baru);closeModal();toast('Password berhasil diganti. Gunakan password baru saat login berikutnya.')}catch(err){toast(err.message);btn.disabled=false}});
 
 /** Tampilan pembahasan / detail jawaban (dipakai admin dan siswa). */
 function reviewHtml(d,admin){
@@ -509,6 +575,73 @@ function reviewHtml(d,admin){
   }).join('');
 }
 
+/* ---------- Kartu peserta ---------- */
+function renderCards(){
+  const d=state.adminData,K=state.kartu||{},kelas=d.kelas.filter(k=>k.Status!=='NONAKTIF');
+  const cnt=id=>d.siswa.filter(x=>x.KelasID===id&&x.Status!=='NONAKTIF').length;
+  const res=K.hasil?`<div class="info-box"><b>Password baru untuk ${esc(K.hasil.kelas)} (${K.hasil.siswa.length} siswa) sudah dibuat.</b> Password lama tidak berlaku lagi. Cetak atau unduh sekarang — password tidak dapat dilihat lagi setelah halaman ditutup.<div class="form-actions"><button type="button" class="btn primary small-btn" onclick="printCards(state.kartu.hasil.siswa,true)">🖨 Cetak kartu</button><button type="button" class="btn light small-btn" onclick="downloadKartuXlsx()">Unduh daftar akun (Excel)</button></div></div>`:'';
+  $('adminContent').innerHTML=pageHead('Kartu peserta','Cetak kartu login siswa: 8 kartu per halaman A4, berisi nama, kelas, username, dan password.')
+  +`<div class="panel form-panel"><h3>Cetak kartu per kelas</h3><div class="form-grid"><div><label>Kelas</label><select id="kKelas">${kelas.map(k=>opt(k.KelasID,`${k.NamaKelas} (${cnt(k.KelasID)} siswa)`,k.KelasID===K.kelasId)).join('')}</select></div><div><label>Password di kartu</label><select id="kMode">${opt('baru','Buat password baru (untuk dibagikan)',K.mode!=='kosong')}${opt('kosong','Kosongkan (diisi tangan / sudah tahu)',K.mode==='kosong')}</select></div></div>
+  <p class="tiny muted field-note">Password tersimpan dalam bentuk terenkripsi sehingga tidak bisa ditampilkan ulang. Pilihan <b>Buat password baru</b> mengganti password semua siswa aktif di kelas tersebut.</p>
+  <div class="form-actions"><button type="button" class="btn primary" id="kGo">Siapkan kartu</button></div>${res}</div>
+  <div class="panel table-panel"><div class="list-head"><h3>Pratinjau</h3><span class="muted tiny">Contoh tampilan satu kartu</span></div><div class="card-preview">${cardHtml({nama:'Nama Siswa',nisn:'0012345678',kelas:'VI-A',username:'contoh01',password:'Ab3xY9'})}</div></div>`;
+  $('kGo').onclick=async()=>{
+    const kid=$('kKelas').value,mode=$('kMode').value;if(!kid){toast('Pilih kelas.');return}
+    state.kartu={kelasId:kid,mode};
+    if(mode==='kosong'){const k=d.kelas.find(x=>x.KelasID===kid);const list=d.siswa.filter(x=>x.KelasID===kid&&x.Status!=='NONAKTIF').sort((a,b)=>String(a.NamaSiswa).localeCompare(String(b.NamaSiswa))).map(x=>({nama:x.NamaSiswa,nisn:x.NISN,kelas:k.NamaKelas,username:x.Username,password:''}));if(!list.length){toast('Tidak ada siswa aktif di kelas ini.');return}printCards(list,false);return}
+    const k=d.kelas.find(x=>x.KelasID===kid);
+    if(!await confirmBox('Buat password baru',`Password <b>${cnt(kid)} siswa aktif</b> di kelas <b>${esc(k.NamaKelas)}</b> akan diganti dengan password acak baru. Password lama tidak berlaku lagi.`,'Ganti password & siapkan kartu',true))return;
+    try{toast('Membuat password baru...');const r=await call('apiResetPasswordKelas',state.token,kid);state.kartu.hasil=r;renderCards();printCards(r.siswa,true)}catch(e){toast(e.message)}
+  };
+}
+function cardHtml(x){
+  const S=state.sekolah,url=location.origin+location.pathname.replace(/index\.html$/,'');
+  return `<div class="kartu"><div class="k-head">${S.logo?`<img class="k-logo" src="${esc(driveUrl(S.logo))}" alt="">`:'<div class="k-logo k-mark">CBT</div>'}<div><div class="k-title">KARTU PESERTA CBT TKA SD</div><div class="k-school">${esc(S.namaSekolah||'Nama Sekolah')}</div>${S.tahunAjaran?`<div class="k-year">Tahun ajaran ${esc(S.tahunAjaran)}</div>`:''}</div></div>
+  <table class="k-tab"><tr><td>Nama</td><td><b>${esc(x.nama)}</b></td></tr><tr><td>NISN</td><td>${esc(x.nisn||'-')}</td></tr><tr><td>Kelas</td><td>${esc(x.kelas||'-')}</td></tr><tr><td>Username</td><td class="k-mono">${esc(x.username)}</td></tr><tr><td>Password</td><td class="k-mono">${x.password?esc(x.password):'<span class="k-blank"></span>'}</td></tr></table>
+  <div class="k-foot">Masuk di: ${esc(url)}</div></div>`;
+}
+function printCards(list,withPw){
+  if(!list||!list.length){toast('Tidak ada data kartu.');return}
+  $('printArea').innerHTML=`<div class="kartu-grid">${list.map(x=>cardHtml(withPw?x:{...x,password:''})).join('')}</div>`;
+  const imgs=[...$('printArea').querySelectorAll('img')];
+  Promise.all(imgs.map(i=>i.complete?1:new Promise(r=>{i.onload=i.onerror=r;setTimeout(r,2500)}))).then(()=>window.print());
+}
+function downloadKartuXlsx(){const h=state.kartu&&state.kartu.hasil;if(!h)return;downloadTable('akun_siswa_'+String(h.kelas).replace(/[^\w-]+/g,'_'),[['Nama','NISN','Kelas','Username','Password'],...h.siswa.map(x=>[x.nama,x.nisn,x.kelas,x.username,x.password])])}
+
+/* ---------- Pengaturan ---------- */
+async function renderSettings(tk){
+  $('adminContent').innerHTML='<div class="empty">Memuat pengaturan...</div>';
+  const v=await call('apiGetSettings',state.token);if(tk!==state.navTicket)return;
+  const yn=(n,cur,a,b)=>`<select name="${n}">${opt(a[0],a[1],cur!==b[0])}${opt(b[0],b[1],cur===b[0])}</select>`;
+  $('adminContent').innerHTML=pageHead('Pengaturan','Identitas sekolah tampil di halaman login, panel siswa, ujian, dan kartu peserta.')
+  +`<form id="setForm"><div class="panel form-panel"><h3>Identitas sekolah</h3><div class="form-grid">
+    <div><label>Nama sekolah *</label><input name="NAMA_SEKOLAH" required value="${esc(v.NAMA_SEKOLAH==='Nama Sekolah'?'':v.NAMA_SEKOLAH)}" placeholder="Contoh: SD Negeri 1 Sukamaju"></div>
+    <div><label>NPSN</label><input name="NPSN" value="${esc(v.NPSN)}"></div>
+    <div class="wide"><label>Alamat</label><input name="ALAMAT_SEKOLAH" value="${esc(v.ALAMAT_SEKOLAH)}"></div>
+    <div><label>Tahun ajaran</label><input name="TAHUN_AJARAN" value="${esc(v.TAHUN_AJARAN)}" placeholder="2026/2027"></div>
+    <div><label>Kota / kabupaten</label><input name="KOTA" value="${esc(v.KOTA)}"></div>
+    <div><label>Kepala sekolah</label><input name="KEPALA_SEKOLAH" value="${esc(v.KEPALA_SEKOLAH)}"></div>
+    <div><label>NIP kepala sekolah</label><input name="NIP_KEPALA" value="${esc(v.NIP_KEPALA)}"></div>
+    <div class="wide"><label>URL logo sekolah</label><div class="logo-field"><span class="logo-prev" id="logoPrev"></span><input name="LOGO_URL" value="${esc(v.LOGO_URL)}" placeholder="https://... atau link Google Drive (akses: siapa saja yang memiliki link)"></div></div>
+  </div></div>
+  <div class="panel form-panel"><h3>Anti-curang saat ujian</h3><div class="form-grid">
+    <div><label>Deteksi pindah tab / aplikasi</label>${yn('ANTI_CURANG',v.ANTI_CURANG,['AKTIF','Aktif — dicatat sebagai pelanggaran'],['NONAKTIF','Nonaktif'])}</div>
+    <div><label>Wajib layar penuh</label>${yn('WAJIB_LAYAR_PENUH',v.WAJIB_LAYAR_PENUH,['YA','Ya'],['TIDAK','Tidak'])}</div>
+    <div><label>Batas pelanggaran</label><input name="MAKS_PELANGGARAN" type="number" min="0" max="50" value="${esc(v.MAKS_PELANGGARAN||0)}"><p class="tiny muted field-note">0 = hanya dicatat. Misalnya 3 = ujian otomatis dikumpulkan pada pelanggaran ke-3.</p></div>
+  </div><p class="tiny muted">Di iPhone/iPad layar penuh tidak didukung browser, jadi yang aktif hanya deteksi pindah aplikasi.</p></div>
+  <div class="form-actions sticky-actions"><button class="btn primary">Simpan pengaturan</button></div></form>
+  <div class="panel form-panel"><h3>Backup database</h3><p class="tiny muted">Salinan spreadsheet disimpan di folder <b>Backup CBT TKA SD</b> pada Google Drive pemilik script. Backup terakhir: <b id="bkLast">${esc(v.BACKUP_TERAKHIR||'belum pernah')}</b>.</p>
+    <div class="form-grid"><div><label>Jumlah backup disimpan</label><input id="bkKeep" type="number" min="1" max="100" value="${esc(v.BACKUP_SIMPAN||14)}"></div><div><label>Backup harian otomatis (sekitar pukul 01.00)</label><select id="bkDaily">${opt('1','Aktif',v.backupHarian)}${opt('','Nonaktif',!v.backupHarian)}</select></div></div>
+    <div class="form-actions"><button type="button" class="btn primary" id="bkNow">Backup sekarang</button><button type="button" class="btn light" id="bkList">Lihat daftar backup</button></div><div id="bkInfo"></div></div>
+  ${v.triggerSesi?'':'<div class="notice">Penutupan otomatis sesi ujian belum terpasang. Jalankan <b>pasangTriggerSesi()</b> sekali dari editor Apps Script.</div>'}`;
+  const F=$('setForm'),lp=()=>{const u=F.elements.LOGO_URL.value.trim();$('logoPrev').innerHTML=u?`<img src="${esc(driveUrl(u))}" alt="" onerror="this.replaceWith(document.createTextNode('✕'))">`:'—'};lp();F.elements.LOGO_URL.oninput=debounce(lp,400);
+  F.onsubmit=async e=>{e.preventDefault();const x=Object.fromEntries(new FormData(F));try{await call('apiSaveSettings',state.token,x);toast('Pengaturan tersimpan');await loadBranding()}catch(err){toast(err.message)}};
+  $('bkKeep').onchange=async()=>{try{await call('apiSaveSettings',state.token,{BACKUP_SIMPAN:$('bkKeep').value});toast('Tersimpan')}catch(err){toast(err.message)}};
+  $('bkDaily').onchange=async()=>{try{const r=await call('apiBackupTrigger',state.token,!!$('bkDaily').value);toast(r.harian?'Backup harian aktif':'Backup harian dimatikan')}catch(err){toast(err.message)}};
+  $('bkNow').onclick=async()=>{const b=$('bkNow');b.disabled=true;toast('Membuat backup...');try{const r=await call('apiBackupNow',state.token);$('bkLast').textContent=String(r.nama).replace('Backup CBT TKA SD ','');$('bkInfo').innerHTML=`<div class="info-box">Backup dibuat: <a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.nama)}</a>${r.dihapus?` · ${r.dihapus} backup lama dihapus`:''}</div>`}catch(err){$('bkInfo').innerHTML=`<div class="notice">${esc(err.message)}</div>`}b.disabled=false};
+  $('bkList').onclick=async()=>{try{const r=await call('apiBackupList',state.token);$('bkInfo').innerHTML=r.files.length?`<div class="info-box"><a href="${esc(r.folderUrl)}" target="_blank" rel="noopener">Buka folder backup</a>${table(['Nama file','Dibuat'],r.files.map(f=>[`<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.nama)}</a>`,dateText(f.tanggal)]))}</div>`:'<div class="info-box">Belum ada backup.</div>'}catch(err){$('bkInfo').innerHTML=`<div class="notice">${esc(err.message)}</div>`}};
+}
+
 /* ---------- Akun admin ---------- */
 function renderAccount(){
   $('adminContent').innerHTML=pageHead('Akun administrator','Ganti password akun yang sedang digunakan.')
@@ -517,9 +650,12 @@ function renderAccount(){
 }
 
 /* ---------- Siswa & ujian ---------- */
-async function loadStudent(){const [d,results]=await Promise.all([call('apiStudentHome',state.token),call('apiStudentResults',state.token)]);$('studentName').textContent=d.profile.nama;show('studentView');$('studentContent').innerHTML=`<div class="welcome"><p class="eyebrow" style="color:#d8e4ff">HALO, PESERTA TKA</p><h2>${esc(d.profile.nama)}</h2><p>${esc(d.profile.kelas)} · NISN ${esc(d.profile.nisn||'-')}</p></div><div class="page-head"><div><h3>Ujian tersedia</h3><p>Pilih latihan atau simulasi yang sudah dijadwalkan sekolah.</p></div></div>${d.jadwal.length?d.jadwal.map(j=>`<div class="panel exam-card"><div><span class="pill ${j.status==='SELESAI'?'warn':''}">${esc(j.jenis)}</span><h3>${esc(j.nama)}</h3><p>${esc(j.paket)} · ${esc(j.mapel)} · ${j.durasi} menit</p></div><button class="btn ${j.status==='SELESAI'?'light':'primary'}" ${j.status==='SELESAI'?'disabled':''} onclick="startExam('${esc(j.id)}')">${j.status==='SELESAI'?'Sudah selesai':'Mulai ujian'}</button></div>`).join(''):'<div class="panel empty">Belum ada ujian yang tersedia saat ini.</div>'}<div class="panel student-results"><h3>Riwayat hasil ujian</h3>${table(['Mata Pelajaran','Benar','Total Soal','Nilai','Tanggal','Pembahasan'],results.map(r=>[esc(r.mapel),r.benar,r.total,r.nilai,dateText(r.tanggal),r.pembahasan?`<button class="btn light mini" onclick="reviewExam('${esc(r.sesiId)}')">Lihat</button>`:'<span class="muted">-</span>']))}</div>`}
+async function loadStudent(){const [d,results]=await Promise.all([call('apiStudentHome',state.token),call('apiStudentResults',state.token)]);$('studentName').textContent=d.profile.nama;show('studentView');$('studentContent').innerHTML=`<div class="welcome"><p class="eyebrow" style="color:#d8e4ff">HALO, PESERTA TKA</p><h2>${esc(d.profile.nama)}</h2><p>${esc(d.profile.kelas)} · NISN ${esc(d.profile.nisn||'-')}${state.sekolah.namaSekolah?' · '+esc(state.sekolah.namaSekolah):''}</p></div><div class="page-head"><div><h3>Ujian tersedia</h3><p>Pilih latihan atau simulasi yang sudah dijadwalkan sekolah.</p></div></div>${d.jadwal.length?d.jadwal.map(j=>`<div class="panel exam-card"><div><span class="pill ${j.status==='SELESAI'?'warn':''}">${esc(j.jenis)}</span><h3>${esc(j.nama)}</h3><p>${esc(j.paket)} · ${esc(j.mapel)} · ${j.durasi} menit</p></div><button class="btn ${j.status==='SELESAI'?'light':'primary'}" ${j.status==='SELESAI'?'disabled':''} onclick="startExam('${esc(j.id)}')">${j.status==='SELESAI'?'Sudah selesai':'Mulai ujian'}</button></div>`).join(''):'<div class="panel empty">Belum ada ujian yang tersedia saat ini.</div>'}<div class="panel student-results"><h3>Riwayat hasil ujian</h3>${table(['Mata Pelajaran','Benar','Total Soal','Nilai','Tanggal','Pembahasan'],results.map(r=>[esc(r.mapel),r.benar,r.total,r.nilai,dateText(r.tanggal),r.pembahasan?`<button class="btn light mini" onclick="reviewExam('${esc(r.sesiId)}')">Lihat</button>`:'<span class="muted">-</span>']))}</div>`}
 async function reviewExam(sesiId){try{toast('Memuat pembahasan...');const d=await call('apiStudentReview',state.token,sesiId);openModal('Pembahasan soal',reviewHtml(d,false))}catch(e){toast(e.message)}}
-async function startExam(id){const token=prompt('Masukkan token ujian jika diberikan sekolah (kosongkan jika tidak ada):');if(token===null)return;try{state.exam=await call('apiStartExam',state.token,id,token||'');state.questionIndex=0;state.stimShown=null;show('examView');renderQuestion();startTimer()}catch(e){toast(e.message)}}
+function tokenBox(){return new Promise(res=>{openModal('Token ujian',`<form id="tokForm" class="form-grid one-col"><p class="muted" style="margin:0">Masukkan token yang dibacakan pengawas. Kosongkan jika ujian ini tanpa token.</p><div><input name="tok" autocomplete="off" autocapitalize="characters" maxlength="12" placeholder="Contoh: K7PX2M" style="text-transform:uppercase;letter-spacing:3px;font-weight:800;font-size:18px;text-align:center"></div><div class="form-actions confirm-actions"><button type="button" class="btn light" data-cf="0">Batal</button><button class="btn primary">Mulai ujian</button></div></form>`);
+  state.confirmRes=v=>{state.confirmRes=null;closeModal();res(v===false?null:v)};
+  const f=$('tokForm');f.onsubmit=e=>{e.preventDefault();state.confirmRes(f.elements.tok.value.trim().toUpperCase())};setTimeout(()=>f.elements.tok.focus(),50)})}
+async function startExam(id){const token=await tokenBox();if(token===null)return;try{state.exam=await call('apiStartExam',state.token,id,token||'');state.questionIndex=0;state.stimShown=null;show('examView');renderQuestion();startTimer();guardStart()}catch(e){toast(e.message)}}
 function startTimer(){clearInterval(state.timer);const ex=state.exam;const off=(ex.serverNow||Date.now())-Date.now();const end=ex.started+ex.duration*60000;function tick(){state.remaining=Math.max(0,Math.ceil((end-(Date.now()+off))/1000));$('timer').textContent=String(Math.floor(state.remaining/60)).padStart(2,'0')+':'+String(state.remaining%60).padStart(2,'0');if(state.remaining<=0){clearInterval(state.timer);submitExam(true)}}tick();state.timer=setInterval(tick,1000)}
 function isAnswered(q){return q.tipe==='PGK'?(q.jawaban||[]).length>0:q.tipe==='BS'?Object.keys(q.jawaban||{}).length>0:!!q.jawaban}
 const HINT={PGK:'Pilih SEMUA jawaban yang benar (bisa lebih dari satu).',BS:'Tentukan Benar atau Salah untuk setiap pernyataan.'};
@@ -559,15 +695,62 @@ $('prevBtn').onclick=()=>{if(state.questionIndex>0){state.questionIndex--;render
 $('nextBtn').onclick=()=>{state.questionIndex=(state.questionIndex+1)%state.exam.questions.length;renderQuestion();scrollToQuestion()};
 $('submitExam').onclick=()=>submitExam(false);
 async function submitExam(auto){
-  if(!state.exam)return;
+  if(!state.exam||guard.submitting)return;
   if(!auto){
     const ex=state.exam,kosong=ex.questions.filter(q=>!isAnswered(q)).length,ragu=ex.questions.filter(q=>q.ragu).length,bsBelum=ex.questions.filter(q=>q.tipe==='BS'&&isAnswered(q)&&Object.keys(q.jawaban).length<q.opsi.length).length;
     const warn=[kosong?`${kosong} soal belum dijawab`:'',bsBelum?`${bsBelum} soal benar/salah belum lengkap`:'',ragu?`${ragu} soal ditandai ragu-ragu`:''].filter(Boolean);
-    if(!confirm((warn.length?'Perhatian: '+warn.join(', ')+'.\n\n':'')+'Yakin ingin menyelesaikan ujian? Jawaban tidak dapat diubah setelah dikirim.'))return;
+    guard.pause=true;
+    const yes=await confirmBox('Selesaikan ujian?',(warn.length?`<div class="notice">Perhatian: ${warn.join(', ')}.</div>`:'')+'<p>Jawaban tidak dapat diubah setelah dikirim.</p>','Ya, kirim jawaban');
+    guard.pause=false;if(!yes||!state.exam)return;
   }
-  clearInterval(state.timer);
-  try{await state.saveQueue;const r=await call('apiSubmitExam',state.token,state.exam.sessionId,state.exam.accessToken);state.exam=null;show('studentView');
-    if(r.tampilkan){$('studentContent').innerHTML=`<div class="panel result-box"><span class="pill">UJIAN SELESAI</span><h2>Hasil ujian</h2><div class="result-score">${r.nilai}</div><p>Benar: ${r.benar} · Salah: ${r.salah} · Kosong: ${r.kosong}</p><div class="form-actions center-actions">${r.pembahasan&&r.sesiId?`<button class="btn light" onclick="reviewExam('${esc(r.sesiId)}')">Lihat pembahasan</button>`:''}<button class="btn primary" onclick="loadStudent()">Kembali ke dashboard</button></div></div>`}
-    else{toast('Ujian berhasil dikirim. Nilai disimpan oleh sekolah.');await loadStudent()}
-  }catch(e){toast(e.message);if(state.exam&&!auto)startTimer()}
+  guard.submitting=true;clearInterval(state.timer);
+  try{await state.saveQueue;const r=await call('apiSubmitExam',state.token,state.exam.sessionId,state.exam.accessToken);showExamResult(r)}
+  catch(e){toast(e.message);guard.submitting=false;if(state.exam&&!auto)startTimer()}
 }
+function showExamResult(r,pesan){
+  guardStop();state.exam=null;closeModal();show('studentView');
+  const note=pesan?`<div class="notice">${esc(pesan)}</div>`:'';
+  if(r.tampilkan){$('studentContent').innerHTML=`<div class="panel result-box">${note}<span class="pill">UJIAN SELESAI</span><h2>Hasil ujian</h2><div class="result-score">${r.nilai}</div><p>Benar: ${r.benar} · Salah: ${r.salah} · Kosong: ${r.kosong}</p><div class="form-actions center-actions">${r.pembahasan&&r.sesiId?`<button class="btn light" onclick="reviewExam('${esc(r.sesiId)}')">Lihat pembahasan</button>`:''}<button class="btn primary" onclick="loadStudent()">Kembali ke dashboard</button></div></div>`}
+  else{toast(pesan||'Ujian berhasil dikirim. Nilai disimpan oleh sekolah.');loadStudent()}
+}
+
+/* ---------- Anti-curang: layar penuh & deteksi pindah tab ---------- */
+const guard={on:false,fs:false,last:0,pause:false,submitting:false,count:0,maks:0};
+const fsEl=()=>document.fullscreenElement||document.webkitFullscreenElement;
+const fsOk=()=>!!(document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen);
+function enterFs(){const el=document.documentElement;try{const p=(el.requestFullscreen||el.webkitRequestFullscreen).call(el);if(p&&p.catch)p.catch(()=>{})}catch(e){}}
+function exitFs(){try{if(fsEl()){const p=(document.exitFullscreen||document.webkitExitFullscreen).call(document);if(p&&p.catch)p.catch(()=>{})}}catch(e){}}
+function guardStart(){
+  const ac=state.exam.antiCurang||{};guard.on=!!ac.aktif;guard.fs=guard.on&&!!ac.layarPenuh&&fsOk();guard.maks=ac.maks||0;guard.count=state.exam.pelanggaran||0;guard.submitting=false;guard.pause=false;guard.last=0;
+  plgBadge();
+  if(!guard.on)return;
+  const aturan=`Jangan berpindah tab, membuka aplikasi lain, atau ${guard.fs?'keluar dari layar penuh':'meninggalkan halaman ini'}. Setiap pelanggaran dicatat${guard.maks?` dan pada pelanggaran ke-${guard.maks} ujian otomatis dikumpulkan`:''}.`;
+  if(guard.fs&&!fsEl())showGuard('Mode ujian',aturan,'Masuk layar penuh & mulai');
+  else toast(aturan);
+}
+function guardStop(){guard.on=false;guard.fs=false;$('guard').classList.add('hidden');plgBadge(true);exitFs()}
+function showGuard(title,text,btn){$('guardTitle').textContent=title;$('guardText').textContent=text;$('guardBtn').textContent=btn;$('guard').classList.remove('hidden')}
+$('guardBtn').onclick=()=>{if(guard.fs)enterFs();$('guard').classList.add('hidden')};
+function plgBadge(hide){const b=$('plgBadge');if(hide||!guard.on||!guard.count){b.classList.add('hidden');return}b.textContent=`⚠ ${guard.count}${guard.maks?'/'+guard.maks:''} pelanggaran`;b.classList.remove('hidden')}
+const examActive=()=>guard.on&&state.exam&&!guard.submitting&&!$('examView').classList.contains('hidden');
+async function violation(jenis){
+  if(!examActive()||guard.pause)return;
+  const now=Date.now();if(now-guard.last<2500)return;guard.last=now;
+  guard.count++;plgBadge();
+  const ex=state.exam;
+  try{
+    const r=await call('apiLogPelanggaran',state.token,ex.sessionId,ex.accessToken,jenis,navigator.userAgent.slice(0,120));
+    if(r.count!=null){guard.count=r.count;plgBadge()}
+    if(r.dikumpulkan&&state.exam===ex){guard.submitting=true;clearInterval(state.timer);showExamResult(r,`Ujian otomatis dikumpulkan karena sudah ${r.count} kali pelanggaran.`);return}
+    if(r.selesai&&state.exam===ex){toast('Ujian ini sudah ditutup.');guardStop();state.exam=null;loadStudent();return}
+  }catch(e){}
+  if(state.exam===ex)toast(`Pelanggaran tercatat (${guard.count}${guard.maks?' dari batas '+guard.maks:''}). Tetap di halaman ujian.`);
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)violation('PINDAH_TAB')});
+['fullscreenchange','webkitfullscreenchange'].forEach(ev=>document.addEventListener(ev,()=>{
+  if(!guard.fs||!examActive()||fsEl())return;
+  violation('KELUAR_LAYAR_PENUH');
+  showGuard('Kamu keluar dari layar penuh','Pelanggaran ini sudah dicatat. Kembali ke layar penuh untuk melanjutkan ujian.','Kembali ke layar penuh');
+}));
+window.addEventListener('blur',()=>{setTimeout(()=>{if(!document.hidden&&!document.hasFocus())violation('KEHILANGAN_FOKUS')},400)});
+['contextmenu','copy','cut','paste'].forEach(ev=>document.addEventListener(ev,e=>{if(examActive()&&e.target.closest&&e.target.closest('#examView'))e.preventDefault()}));
