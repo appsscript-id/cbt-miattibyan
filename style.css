@@ -152,3 +152,11 @@
 
 .result-wait{animation:resWait 1s ease-in-out infinite;letter-spacing:6px}
 @keyframes resWait{0%,100%{opacity:.25}50%{opacity:1}}
+
+/* ---------- Pratinjau kamera ujian ---------- */
+.cam-box{position:fixed;right:12px;bottom:12px;width:104px;aspect-ratio:3/4;border-radius:14px;overflow:hidden;background:#0f172a;box-shadow:0 6px 24px rgba(15,23,42,.35);border:2px solid #fff;z-index:15;pointer-events:none}
+.cam-box.hidden{display:none}
+.cam-box video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1);display:block}
+.cam-tag{position:absolute;left:0;right:0;bottom:0;padding:3px 6px;font-size:10px;font-weight:700;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.7));display:flex;align-items:center;gap:5px}
+.cam-tag i{width:7px;height:7px;border-radius:50%;background:#22c55e;display:inline-block}
+@media(max-width:600px){.cam-box{width:78px;right:8px;bottom:8px}}
