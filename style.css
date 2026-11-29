@@ -90,3 +90,52 @@
 @media(max-width:900px){.picker-bar{grid-template-columns:1fr 1fr}.pick-row{grid-template-columns:20px 44px 1fr}.pick-mat{display:none}}
 @media(max-width:560px){.opt-row{grid-template-columns:30px 1fr;}.opt-row>input[name^="gbr"]{grid-column:2}.opt-row .key-chk,.opt-row .key-bs{grid-column:2}.bs-row{flex-direction:column;align-items:stretch}.bs-btns button{flex:1}.picker-bar{grid-template-columns:1fr}.modal{padding:0}.modal-card{max-height:100vh;height:100vh;border-radius:0}.stimulus{max-height:none}}
 @media(max-width:560px){.question-actions>div{width:100%}}
+
+/* ===== 1.4.0: identitas sekolah, dashboard grafik, anti-curang, kartu, pengaturan ===== */
+.brand-mark.has-logo{background:#fff;box-shadow:0 4px 12px #17203314;padding:4px;overflow:hidden}.brand-mark.has-logo img{width:100%;height:100%;object-fit:contain}
+.btn.danger-solid{background:var(--red);color:#fff}.btn.danger-solid:hover{background:#b8364c}
+.confirm-body{font-size:14px;line-height:1.6}.confirm-body p{margin:6px 0}.confirm-actions{justify-content:flex-end}
+.one-col{grid-template-columns:1fr!important}.sticky-actions{position:sticky;bottom:0;background:linear-gradient(transparent,var(--bg) 35%);padding:14px 0 6px;margin-top:0;z-index:2}
+/* dashboard */
+.dash-block{margin-bottom:18px}.chart-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-bottom:18px}.chart-grid>.panel{margin:0}.chart-grid h3{margin:0}.chart-sub{margin:2px 0 14px}
+.vchart{display:flex;align-items:stretch;gap:6px;height:190px;padding-top:4px;border-bottom:1px solid var(--line)}
+.vcol{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;position:relative;cursor:default}
+.vbar{width:min(100%,28px);background:var(--blue);border-radius:4px 4px 0 0;transition:background .15s}.vcol:hover .vbar{background:var(--blue-dark)}
+.vval{font-size:11px;font-weight:700;color:var(--ink);min-height:16px;line-height:16px}
+.vlab{position:absolute;top:100%;margin-top:5px;font-size:10px;color:var(--muted);white-space:nowrap}
+.vchart{margin-bottom:26px}
+.hchart{display:flex;flex-direction:column;gap:9px}.hrow{display:grid;grid-template-columns:minmax(60px,110px) 1fr 40px;align-items:center;gap:10px;cursor:default;position:relative}
+.hlab{font-size:12px;color:#45516a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.htrack{height:10px;background:#eef2fa;border-radius:4px;overflow:hidden}.hbar{display:block;height:100%;background:var(--blue);border-radius:0 4px 4px 0}.hrow:hover .hbar{background:var(--blue-dark)}.hval{font-size:12px;text-align:right}
+[data-tip]:not([data-tip=""]):hover::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 6px);left:50%;transform:translateX(-50%);background:#172033;color:#fff;font-size:11px;font-weight:600;padding:5px 8px;border-radius:6px;white-space:nowrap;z-index:4;pointer-events:none;box-shadow:0 4px 12px #0003}
+.hrow[data-tip]:hover::after{left:auto;right:0;transform:none}
+.mapel-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}.mapel-tile{border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:2px}.mapel-tile strong{font-size:26px;line-height:1.1;color:var(--ink)}
+.token-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px}.token-card{border:1px dashed #b9c8ea;background:#f7f9ff;border-radius:12px;padding:12px 14px}.token-big{font:800 28px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;letter-spacing:4px;color:var(--blue-dark);margin:4px 0}
+.mini-prog{display:inline-block;width:70px;height:6px;background:#eef2fa;border-radius:3px;overflow:hidden;vertical-align:middle;margin-right:6px}.mini-prog span{display:block;height:100%;background:var(--blue);border-radius:3px}
+.plg-log{margin-top:14px;border:1px solid var(--line);border-radius:12px;padding:10px 14px}.plg-log summary{cursor:pointer;font-weight:700}
+/* ujian: anti-curang */
+.exam-right{display:flex;align-items:center;gap:10px}.plg-badge{background:#fff0f1;color:#c53249;border:1px solid #f6c7cf;font-size:12px;font-weight:800;border-radius:999px;padding:5px 10px;white-space:nowrap}
+.guard{position:fixed;inset:0;z-index:40;background:rgba(15,26,52,.92);display:grid;place-items:center;padding:20px}
+.guard-card{background:#fff;border-radius:20px;max-width:440px;width:100%;padding:30px 26px;text-align:center;box-shadow:0 20px 60px #0006}.guard-card h2{margin:10px 0 8px;font-size:22px}.guard-card p{color:#45516a;margin:0 0 22px;line-height:1.6}
+.guard-icon{width:58px;height:58px;margin:0 auto;border-radius:18px;background:#eef3ff;color:var(--blue);display:grid;place-items:center;font-size:28px}
+/* pengaturan */
+.logo-field{display:flex;gap:10px;align-items:center}.logo-prev{flex:none;width:44px;height:44px;border:1px solid var(--line);border-radius:10px;display:grid;place-items:center;color:var(--muted);overflow:hidden;background:#fff}.logo-prev img{width:100%;height:100%;object-fit:contain}
+/* kartu peserta */
+.card-preview{display:flex;justify-content:center;padding:10px 0}.card-preview .kartu{width:min(100%,92mm)}
+.kartu{border:1.5px solid #1f2b46;border-radius:10px;padding:10px 12px;background:#fff;color:#111;font-size:11.5px;break-inside:avoid;page-break-inside:avoid}
+.k-head{display:flex;gap:9px;align-items:center;border-bottom:1.5px solid #1f2b46;padding-bottom:7px;margin-bottom:6px}
+.k-logo{width:38px;height:38px;object-fit:contain;flex:none}.k-mark{border-radius:9px;background:#2457d6;color:#fff;display:grid;place-items:center;font-weight:900;font-size:11px}
+.k-title{font-weight:900;font-size:11px;letter-spacing:.6px}.k-school{font-weight:700;font-size:12.5px;line-height:1.2}.k-year{font-size:10px;color:#444}
+.k-tab{width:100%;border-collapse:collapse}.k-tab td{padding:2.5px 0;vertical-align:top}.k-tab td:first-child{width:68px;color:#444}.k-tab td:first-child::after{content:":";float:right;padding-right:6px}
+.k-mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:13px;font-weight:700;letter-spacing:.5px}
+.k-blank{display:inline-block;width:110px;border-bottom:1px dotted #333;height:14px}
+.k-foot{margin-top:6px;padding-top:5px;border-top:1px dashed #999;font-size:9px;color:#444;word-break:break-all}
+.print-area{display:none}
+@media print{
+  @page{size:A4;margin:10mm}
+  body{background:#fff}body>*:not(#printArea){display:none!important}
+  .print-area{display:block!important}
+  .kartu-grid{display:grid;grid-template-columns:1fr 1fr;gap:5mm}
+  .kartu{height:64mm;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+@media(max-width:900px){.chart-grid{grid-template-columns:1fr}}
+@media(max-width:560px){.vchart{gap:3px;height:160px}.vcol:nth-child(even) .vlab{visibility:hidden}.vlab{font-size:9px}.token-big{font-size:22px}.exam-right{gap:6px}.plg-badge{font-size:11px;padding:4px 8px}.student-user{flex-wrap:wrap;justify-content:flex-end;gap:6px}}
