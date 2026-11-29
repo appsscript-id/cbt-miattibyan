@@ -2,7 +2,7 @@ const state={token:null,profile:null,adminData:null,exam:null,questionIndex:0,ti
 const $=id=>document.getElementById(id);
 
 /* ---------- Simpan sesi login agar refresh / tarik layar ke bawah tidak keluar ke menu login ---------- */
-const SK='cbt_sess',SK_PAGE='cbt_page',SK_EXAM='cbt_exam',SESS_MS=6*3600*1000-60000;
+const SK='cbt_sess',SK_PAGE='cbt_page',SK_EXAM='cbt_exam',sessMs=p=>((p&&p.role==='SISWA')?3:6)*3600*1000-60000;   // siswa 3 jam, admin 6 jam
 function saveSess(){try{localStorage.setItem(SK,JSON.stringify({token:state.token,profile:state.profile,at:Date.now()}))}catch(e){}}
 function clearSess(){try{localStorage.removeItem(SK);localStorage.removeItem(SK_PAGE);localStorage.removeItem(SK_EXAM)}catch(e){}}
 function saveExamInfo(id,tok){try{localStorage.setItem(SK_EXAM,JSON.stringify({jadwalId:id,token:tok}))}catch(e){}}
@@ -809,7 +809,7 @@ window.addEventListener('blur',()=>{setTimeout(()=>{if(!document.hidden&&!docume
 /* ---------- Pulihkan sesi setelah halaman dimuat ulang ---------- */
 (async function restoreSession(){
   let sv=null;try{sv=JSON.parse(localStorage.getItem(SK)||'null')}catch(e){}
-  if(!sv||!sv.token||!sv.profile||Date.now()-(sv.at||0)>SESS_MS){clearSess();return}
+  if(!sv||!sv.token||!sv.profile||Date.now()-(sv.at||0)>sessMs(sv.profile)){clearSess();return}
   $('loginView').classList.add('hidden');            // cegah kedipan menu login
   state.token=sv.token;state.profile=sv.profile;
   try{
