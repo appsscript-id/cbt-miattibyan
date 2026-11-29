@@ -710,7 +710,7 @@ function renderQuestion(){
   $('options').onclick=e=>{const b=e.target.closest('[data-bs]');if(b){setBS(b.dataset.bs,b.dataset.v);return}const o=e.target.closest('[data-option]');if(o)chooseOption(o.dataset.option)};
   $('markBtn').textContent=q.ragu?'★ Hapus tanda ragu-ragu':'☆ Tandai ragu-ragu';
   $('prevBtn').disabled=state.questionIndex===0;
-  $('nextBtn').textContent=state.questionIndex===ex.questions.length-1?'Kembali ke awal':'Berikutnya';
+  {const last=state.questionIndex===ex.questions.length-1;$('nextBtn').textContent=last?(ex.questions.slice(0,-1).every(isAnswered)?'Selesaikan Ujian':'Ke soal belum terjawab'):'Berikutnya'}
   $('numberGrid').innerHTML=ex.questions.map((x,i)=>`<button class="number-btn ${isAnswered(x)?'answered':''} ${x.ragu?'marked':''} ${i===state.questionIndex?'current':''}" data-index="${i}">${i+1}</button>`).join('');
   $('numberGrid').onclick=e=>{const b=e.target.closest('[data-index]');if(b){state.questionIndex=Number(b.dataset.index);renderQuestion();scrollToQuestion()}};
 }
@@ -720,7 +720,14 @@ function chooseOption(id){const q=state.exam.questions[state.questionIndex];if(q
 function setBS(id,v){const q=state.exam.questions[state.questionIndex],o={...(q.jawaban||{})};if(o[id]===v)delete o[id];else o[id]=v;q.jawaban=o;renderQuestion();saveCurrent()}
 $('markBtn').onclick=()=>{const q=state.exam.questions[state.questionIndex];q.ragu=!q.ragu;renderQuestion();saveCurrent()};
 $('prevBtn').onclick=()=>{if(state.questionIndex>0){state.questionIndex--;renderQuestion();scrollToQuestion()}};
-$('nextBtn').onclick=()=>{state.questionIndex=(state.questionIndex+1)%state.exam.questions.length;renderQuestion();scrollToQuestion()};
+$('nextBtn').onclick=()=>{
+  const ex=state.exam,n=ex.questions.length;
+  if(state.questionIndex===n-1){
+    if(ex.questions.slice(0,-1).every(isAnswered)){submitExam(false);return}
+    const j=ex.questions.findIndex((q,i)=>i<n-1&&!isAnswered(q));state.questionIndex=j>=0?j:0;
+  }else state.questionIndex++;
+  renderQuestion();scrollToQuestion();
+};
 $('submitExam').onclick=()=>submitExam(false);
 async function submitExam(auto){
   if(!state.exam||guard.submitting)return;
@@ -748,8 +755,9 @@ const fsEl=()=>document.fullscreenElement||document.webkitFullscreenElement;
 const fsOk=()=>!!(document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen);
 function enterFs(){const el=document.documentElement;try{const p=(el.requestFullscreen||el.webkitRequestFullscreen).call(el);if(p&&p.catch)p.catch(()=>{})}catch(e){}}
 function exitFs(){try{if(fsEl()){const p=(document.exitFullscreen||document.webkitExitFullscreen).call(document);if(p&&p.catch)p.catch(()=>{})}}catch(e){}}
+const isMobileDev=()=>/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&Math.min(screen.width,screen.height)<900);
 function guardStart(){
-  const ac=state.exam.antiCurang||{};guard.on=!!ac.aktif;guard.fs=guard.on&&!!ac.layarPenuh&&fsOk();guard.maks=ac.maks||0;guard.count=state.exam.pelanggaran||0;guard.submitting=false;guard.pause=false;guard.last=0;
+  const ac=state.exam.antiCurang||{};guard.on=!!ac.aktif;guard.fs=guard.on&&!!ac.layarPenuh&&fsOk()&&!isMobileDev();guard.maks=ac.maks||0;guard.count=state.exam.pelanggaran||0;guard.submitting=false;guard.pause=false;guard.last=0;
   plgBadge();
   if(!guard.on)return;
   const aturan=`Jangan berpindah tab, membuka aplikasi lain, atau ${guard.fs?'keluar dari layar penuh':'meninggalkan halaman ini'}. Setiap pelanggaran dicatat${guard.maks?` dan pada pelanggaran ke-${guard.maks} ujian otomatis dikumpulkan`:''}.`;
