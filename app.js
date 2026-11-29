@@ -748,14 +748,21 @@ async function submitExam(auto){
     guard.pause=false;if(!yes||!state.exam)return;
   }
   guard.submitting=true;clearInterval(state.timer);
-  try{await state.saveQueue;const r=await call('apiSubmitExam',state.token,state.exam.sessionId,state.exam.accessToken);showExamResult(r)}
-  catch(e){toast(e.message);guard.submitting=false;if(state.exam&&!auto)startTimer()}
+  const ex=state.exam;
+  showResultPending();   // kartu hasil langsung tampil, nilai diisi setelah server menjawab
+  try{await state.saveQueue;const r=await call('apiSubmitExam',state.token,ex.sessionId,ex.accessToken);showExamResult(r)}
+  catch(e){toast(e.message);guard.submitting=false;if(state.exam===ex){show('examView');renderQuestion();if(!auto)startTimer()}}
+}
+function showResultPending(){
+  show('studentView');
+  $('studentContent').innerHTML='<div class="panel result-box"><span class="pill">UJIAN SELESAI</span><h2>Hasil ujian</h2><div class="result-score result-wait">···</div><p>Jawaban sedang dikirim dan nilai dihitung...</p></div>';
+  window.scrollTo(0,0);
 }
 function showExamResult(r,pesan){
   guardStop();state.exam=null;closeModal();show('studentView');
   const note=pesan?`<div class="notice">${esc(pesan)}</div>`:'';
   if(r.tampilkan){$('studentContent').innerHTML=`<div class="panel result-box">${note}<span class="pill">UJIAN SELESAI</span><h2>Hasil ujian</h2><div class="result-score">${r.nilai}</div><p>Benar: ${r.benar} · Salah: ${r.salah} · Kosong: ${r.kosong}</p><div class="form-actions center-actions">${r.pembahasan&&r.sesiId?`<button class="btn light" onclick="reviewExam('${esc(r.sesiId)}')">Lihat pembahasan</button>`:''}<button class="btn primary" onclick="loadStudent()">Kembali ke dashboard</button></div></div>`}
-  else{toast(pesan||'Ujian berhasil dikirim. Nilai disimpan oleh sekolah.');loadStudent()}
+  else{$('studentContent').innerHTML=`<div class="panel result-box">${note}<span class="pill">UJIAN SELESAI</span><h2>Ujian berhasil dikirim</h2><p>Jawaban kamu sudah tersimpan. Nilai disimpan oleh sekolah.</p><div class="form-actions center-actions"><button class="btn primary" onclick="loadStudent()">Kembali ke dashboard</button></div></div>`}
 }
 
 /* ---------- Anti-curang: layar penuh & deteksi pindah tab ---------- */
