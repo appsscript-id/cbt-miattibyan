@@ -12,8 +12,8 @@ function clearExamInfo(){try{localStorage.removeItem(SK_EXAM)}catch(e){}}
    aktif : kamera dinyalakan saat siswa masuk ujian (tampil pratinjau kecil di pojok layar)
    wajib : true  = ujian tidak bisa dimulai / dilanjutkan bila kamera tidak aktif
            false = jika kamera gagal, ujian tetap berjalan
-   Gambar hanya ditampilkan di layar siswa, tidak direkam dan tidak dikirim ke server. */
-const KAMERA={aktif:true,wajib:true};
+   foto  : true  = foto kecil diambil tiap +-intervalDetik detik dan disimpan di Google Drive (butuh Kamera.gs di server) */
+const KAMERA={aktif:true,wajib:true,foto:true,intervalDetik:120};   // foto: kirim foto berkala ke server (dilihat admin)
 const cam={stream:null,err:null};
 const camLive=()=>!!(cam.stream&&cam.stream.getVideoTracks().some(t=>t.readyState==='live'));
 async function camStart(){
@@ -31,6 +31,7 @@ async function camStart(){
   }catch(e){cam.err=e;return false}
 }
 function camStop(){
+  fotoStop();
   if(cam.stream){cam.stream.getTracks().forEach(t=>{t.onended=null;try{t.stop()}catch(e){}})}
   cam.stream=null;const v=$('camVideo');if(v)v.srcObject=null;
   const b=$('camBox');if(b)b.classList.add('hidden');
@@ -42,6 +43,30 @@ function camMsg(){
   if(n==='NotReadableError')return 'Kamera sedang dipakai aplikasi lain. Tutup aplikasi itu, lalu coba lagi.';
   return 'Kamera tidak dapat diaktifkan di perangkat ini.';
 }
+const fotoSt={timer:null};
+function fotoCapture(){
+  const v=$('camVideo');if(!v||!v.videoWidth||document.hidden)return null;
+  const w=240,h=Math.round(w*v.videoHeight/v.videoWidth);
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  try{c.getContext('2d').drawImage(v,0,0,w,h);return c.toDataURL('image/jpeg',0.55)}catch(e){return null}
+}
+async function fotoKirim(sesi){
+  const ex=state.exam;
+  if(!KAMERA.foto||!ex||ex.sessionId!==sesi||guard.submitting||!camLive())return;
+  const d=fotoCapture();if(!d)return;
+  try{await call('apiSaveFoto',state.token,ex.sessionId,ex.accessToken,d)}catch(e){}   // gagal kirim foto tidak mengganggu ujian
+}
+function fotoMulai(){
+  fotoStop();
+  if(!KAMERA.aktif||!KAMERA.foto||!state.exam)return;
+  const sesi=state.exam.sessionId;
+  const loop=()=>{
+    const jeda=KAMERA.intervalDetik*1000*(0.7+Math.random()*0.6);   // waktu acak agar tidak bisa ditebak
+    fotoSt.timer=setTimeout(async()=>{if(!state.exam||state.exam.sessionId!==sesi)return;await fotoKirim(sesi);if(state.exam&&state.exam.sessionId===sesi)loop()},jeda);
+  };
+  fotoSt.timer=setTimeout(async()=>{await fotoKirim(sesi);if(state.exam&&state.exam.sessionId===sesi)loop()},4000+Math.random()*3000);   // foto pertama beberapa detik setelah mulai
+}
+function fotoStop(){clearTimeout(fotoSt.timer);fotoSt.timer=null}
 /** Dipanggil sebelum ujian dimulai. false = batalkan masuk ujian. */
 async function camPrepare(){
   if(!KAMERA.aktif)return true;
@@ -594,7 +619,8 @@ async function detailHasil(sesiId){
   const r=await call('apiDetailHasil',state.token,sesiId);
   const JP={PINDAH_TAB:'Pindah tab / aplikasi',KELUAR_LAYAR_PENUH:'Keluar dari layar penuh',KEHILANGAN_FOKUS:'Jendela lain dibuka'};
   const plg=(r.pelanggaran||[]).length?`<details class="plg-log"><summary>⚠ ${r.pelanggaran.length} pelanggaran tercatat</summary>${table(['Waktu','Jenis'],r.pelanggaran.map(x=>[dateText(x.waktu),esc(JP[x.jenis]||x.jenis)]))}</details>`:'';
-  openModal('Detail jawaban siswa',reviewHtml(r,true).replace('</div></div>','</div></div>'+plg));
+  const foto=r.fotoCount?`<details class="foto-log" data-sesi="${esc(sesiId)}"><summary>📷 ${r.fotoCount} foto pengawasan kamera</summary><div class="foto-grid"><div class="muted tiny">Memuat foto...</div></div><p class="tiny muted">Klik foto untuk memperbesar.</p></details>`:'';
+  openModal('Detail jawaban siswa',reviewHtml(r,true).replace('</div></div>','</div></div>'+plg+foto));
 }
 const kesukaran=p=>p<30?'Sukar':p<=70?'Sedang':'Mudah';
 async function analisisSoal(){
@@ -613,7 +639,20 @@ function exportAnalisis(){
   downloadTable('analisis_soal_'+String(r.jadwal).replace(/[^\w-]+/g,'_'),[['No','Materi','Tipe','Pertanyaan','Kunci','Peserta','Benar','Salah','Kosong','% Benar','Kesukaran','Sebaran'],
     ...r.soal.map((s,i)=>[i+1,s.materi,s.tipe,s.pertanyaan,s.kunci,s.n,s.benar,s.salah,s.kosong,s.persen,kesukaran(s.persen),Object.keys(s.dist).sort().map(k=>k+': '+s.dist[k]).join(', ')])]);
 }
-$('modalBody').addEventListener('click',e=>{const c=e.target.closest('[data-cf]');if(c&&state.confirmRes){state.confirmRes(c.dataset.cf==='1');return}const b=e.target.closest('[data-mact]');if(!b)return;if(b.dataset.mact==='exportAnalisis')exportAnalisis()});
+$('modalBody').addEventListener('toggle',async e=>{
+  const d=e.target;if(!d.classList||!d.classList.contains('foto-log')||!d.open||d.dataset.loaded)return;
+  d.dataset.loaded='1';const grid=d.querySelector('.foto-grid');
+  try{
+    const list=await call('apiFotoList',state.token,d.dataset.sesi);
+    grid.innerHTML=list.map(f=>`<figure data-id="${esc(f.id)}"><div class="foto-ph">···</div><figcaption>${esc(new Date(f.waktu).toLocaleTimeString('id-ID'))}</figcaption></figure>`).join('')||'<div class="muted tiny">Belum ada foto.</div>';
+    for(let i=0;i<list.length;i+=6){
+      if(!d.isConnected)return;
+      const got=await call('apiFotoGet',state.token,list.slice(i,i+6).map(f=>f.id));
+      got.forEach(g=>{const fig=grid.querySelector('figure[data-id="'+g.id+'"]');const ph=fig&&fig.querySelector('.foto-ph');if(ph)ph.outerHTML=g.data?`<img src="${g.data}" alt="Foto siswa">`:'<div class="foto-ph">x</div>'});
+    }
+  }catch(err){grid.innerHTML='<div class="muted tiny">'+esc(err.message)+'</div>';d.dataset.loaded=''}
+},true);
+$('modalBody').addEventListener('click',e=>{if(e.target.matches&&e.target.matches('.foto-grid img')){e.target.classList.toggle('zoom');return}const c=e.target.closest('[data-cf]');if(c&&state.confirmRes){state.confirmRes(c.dataset.cf==='1');return}const b=e.target.closest('[data-mact]');if(!b)return;if(b.dataset.mact==='exportAnalisis')exportAnalisis()});
 $('modalBody').addEventListener('submit',async e=>{if(e.target.id!=='spwForm')return;e.preventDefault();const x=Object.fromEntries(new FormData(e.target));if(x.baru!==x.baru2){toast('Password baru dan pengulangannya tidak sama.');return}
   const btn=e.target.querySelector('button.primary');btn.disabled=true;try{await call('apiStudentChangePassword',state.token,x.lama,x.baru);closeModal();toast('Password berhasil diganti. Gunakan password baru saat login berikutnya.')}catch(err){toast(err.message);btn.disabled=false}});
 
@@ -822,7 +861,7 @@ function enterFs(){const el=document.documentElement;try{const p=(el.requestFull
 function exitFs(){try{if(fsEl()){const p=(document.exitFullscreen||document.webkitExitFullscreen).call(document);if(p&&p.catch)p.catch(()=>{})}}catch(e){}}
 const isMobileDev=()=>/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&Math.min(screen.width,screen.height)<900);
 function guardStart(){
-  const ac=state.exam.antiCurang||{};guard.on=!!ac.aktif;guard.fs=guard.on&&!!ac.layarPenuh&&fsOk()&&!isMobileDev();guard.maks=ac.maks||0;guard.count=state.exam.pelanggaran||0;guard.submitting=false;guard.pause=false;guard.last=0;guard.camNeed=false;
+  const ac=state.exam.antiCurang||{};guard.on=!!ac.aktif;guard.fs=guard.on&&!!ac.layarPenuh&&fsOk()&&!isMobileDev();guard.maks=ac.maks||0;guard.count=state.exam.pelanggaran||0;guard.submitting=false;guard.pause=false;guard.last=0;guard.camNeed=false;fotoMulai();
   plgBadge();
   if(KAMERA.aktif&&KAMERA.wajib&&!camLive()){guard.camNeed=true;showGuard('Kamera belum aktif','Aktifkan kamera untuk melanjutkan ujian.','Aktifkan kamera')}
   if(!guard.on)return;
