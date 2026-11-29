@@ -149,3 +149,6 @@
 .cd-num.cd-pop{animation:cdPop .9s ease-out both}
 .cd-hint{font-size:clamp(13px,3vw,17px);opacity:.75}
 @keyframes cdPop{0%{transform:scale(.3);opacity:0}30%{transform:scale(1.15);opacity:1}60%{transform:scale(1)}100%{transform:scale(.92);opacity:.85}}
+
+.result-wait{animation:resWait 1s ease-in-out infinite;letter-spacing:6px}
+@keyframes resWait{0%,100%{opacity:.25}50%{opacity:1}}
