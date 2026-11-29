@@ -1,5 +1,12 @@
 const state={token:null,profile:null,adminData:null,exam:null,questionIndex:0,timer:null,remaining:0,saveQueue:Promise.resolve(),list:{},edit:{},importPrev:null,importRes:null,hasilFilter:{jadwalId:'',kelasId:''}};
 const $=id=>document.getElementById(id);
+
+/* ---------- Simpan sesi login agar refresh / tarik layar ke bawah tidak keluar ke menu login ---------- */
+const SK='cbt_sess',SK_PAGE='cbt_page',SK_EXAM='cbt_exam',SESS_MS=6*3600*1000-60000;
+function saveSess(){try{localStorage.setItem(SK,JSON.stringify({token:state.token,profile:state.profile,at:Date.now()}))}catch(e){}}
+function clearSess(){try{localStorage.removeItem(SK);localStorage.removeItem(SK_PAGE);localStorage.removeItem(SK_EXAM)}catch(e){}}
+function saveExamInfo(id,tok){try{localStorage.setItem(SK_EXAM,JSON.stringify({jadwalId:id,token:tok}))}catch(e){}}
+function clearExamInfo(){try{localStorage.removeItem(SK_EXAM)}catch(e){}}
 function show(id){['loginView','adminView','studentView','examView'].forEach(x=>$(x).classList.add('hidden'));$(id).classList.remove('hidden')}
 function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),3500)}
 const API_URL='https://script.google.com/macros/s/AKfycbwc79e30TT28ngUuIyLBgqoee0s3LCqdu9hP5wD4bY2RQlL96p3IMkmovgYKXBF4w0d/exec';
@@ -90,14 +97,15 @@ function confirmBox(title,html,okText='Ya, lanjutkan',danger){
 }
 
 /* ---------- Login / logout ---------- */
-$('loginForm').addEventListener('submit',async e=>{e.preventDefault();try{const r=await call('apiLogin',$('username').value,$('password').value,$('loginRole').value);state.token=r.token;state.profile=r.profile;if(r.profile.role==='SISWA'){await loadStudent();}else{ $('adminName').textContent=r.profile.nama;$('adminAvatar').textContent=(r.profile.nama||'A').charAt(0).toUpperCase();show('adminView');await adminPage('dashboard');}}catch(err){toast(err.message)}});
+$('loginForm').addEventListener('submit',async e=>{e.preventDefault();try{const r=await call('apiLogin',$('username').value,$('password').value,$('loginRole').value);state.token=r.token;state.profile=r.profile;saveSess();if(r.profile.role==='SISWA'){await loadStudent();}else{ $('adminName').textContent=r.profile.nama;$('adminAvatar').textContent=(r.profile.nama||'A').charAt(0).toUpperCase();show('adminView');await adminPage('dashboard');}}catch(err){toast(err.message)}});
 $('adminLogout').onclick=logout;$('studentLogout').onclick=logout;
 $('studentPw').onclick=()=>openModal('Ganti password',`<form id="spwForm" class="form-grid one-col"><div><label>Password lama</label><input type="password" name="lama" required autocomplete="current-password"></div><div><label>Password baru (min. 6 karakter)</label><input type="password" name="baru" required minlength="6" autocomplete="new-password"></div><div><label>Ulangi password baru</label><input type="password" name="baru2" required minlength="6" autocomplete="new-password"></div><div class="form-actions"><button class="btn primary">Simpan password</button></div></form>`);
-async function logout(){try{await call('apiLogout',state.token)}catch(e){}state.token=null;state.profile=null;state.exam=null;state.dash=null;state.hasil=null;state.adminData=null;state.list={};state.edit={};state.importPrev=null;state.importRes=null;state.hasilFilter={jadwalId:'',kelasId:''};state.qImportPrev=null;state.qImportRes=null;state.pkg=null;state.kartu=null;closeModal();clearInterval(state.timer);clearInterval(state.dashTimer);guardStop();show('loginView');$('loginForm').reset()}
+async function logout(){try{await call('apiLogout',state.token)}catch(e){}clearSess();state.token=null;state.profile=null;state.exam=null;state.dash=null;state.hasil=null;state.adminData=null;state.list={};state.edit={};state.importPrev=null;state.importRes=null;state.hasilFilter={jadwalId:'',kelasId:''};state.qImportPrev=null;state.qImportRes=null;state.pkg=null;state.kartu=null;closeModal();clearInterval(state.timer);clearInterval(state.dashTimer);guardStop();show('loginView');$('loginForm').reset()}
 $('adminNav').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b)adminPage(b.dataset.page)});
 
 /* ---------- Navigasi admin ---------- */
 async function adminPage(page,force){
+  try{localStorage.setItem(SK_PAGE,page)}catch(e){}
   document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
   const names={dashboard:'Dashboard',students:'Data Siswa',classes:'Data Kelas',questions:'Bank Soal',stimulus:'Teks Bacaan',packages:'Paket Ujian',schedules:'Jadwal Ujian',results:'Hasil Ujian',cards:'Kartu Peserta',settings:'Pengaturan',account:'Akun Admin'};
   $('pageTitle').textContent=names[page]||'Dashboard';
@@ -655,7 +663,7 @@ async function reviewExam(sesiId){try{toast('Memuat pembahasan...');const d=awai
 function tokenBox(){return new Promise(res=>{openModal('Token ujian',`<form id="tokForm" class="form-grid one-col"><p class="muted" style="margin:0">Masukkan token yang dibacakan pengawas. Kosongkan jika ujian ini tanpa token.</p><div><input name="tok" autocomplete="off" autocapitalize="characters" maxlength="12" placeholder="Contoh: K7PX2M" style="text-transform:uppercase;letter-spacing:3px;font-weight:800;font-size:18px;text-align:center"></div><div class="form-actions confirm-actions"><button type="button" class="btn light" data-cf="0">Batal</button><button class="btn primary">Mulai ujian</button></div></form>`);
   state.confirmRes=v=>{state.confirmRes=null;closeModal();res(v===false?null:v)};
   const f=$('tokForm');f.onsubmit=e=>{e.preventDefault();state.confirmRes(f.elements.tok.value.trim().toUpperCase())};setTimeout(()=>f.elements.tok.focus(),50)})}
-async function startExam(id){const token=await tokenBox();if(token===null)return;try{state.exam=await call('apiStartExam',state.token,id,token||'');state.questionIndex=0;state.stimShown=null;show('examView');renderQuestion();startTimer();guardStart()}catch(e){toast(e.message)}}
+async function startExam(id){const token=await tokenBox();if(token===null)return;try{state.exam=await call('apiStartExam',state.token,id,token||'');saveExamInfo(id,token||'');state.questionIndex=0;state.stimShown=null;show('examView');renderQuestion();startTimer();guardStart()}catch(e){toast(e.message)}}
 function startTimer(){clearInterval(state.timer);const ex=state.exam;const off=(ex.serverNow||Date.now())-Date.now();const end=ex.started+ex.duration*60000;function tick(){state.remaining=Math.max(0,Math.ceil((end-(Date.now()+off))/1000));$('timer').textContent=String(Math.floor(state.remaining/60)).padStart(2,'0')+':'+String(state.remaining%60).padStart(2,'0');if(state.remaining<=0){clearInterval(state.timer);submitExam(true)}}tick();state.timer=setInterval(tick,1000)}
 function isAnswered(q){return q.tipe==='PGK'?(q.jawaban||[]).length>0:q.tipe==='BS'?Object.keys(q.jawaban||{}).length>0:!!q.jawaban}
 const HINT={PGK:'Pilih SEMUA jawaban yang benar (bisa lebih dari satu).',BS:'Tentukan Benar atau Salah untuk setiap pernyataan.'};
@@ -728,7 +736,7 @@ function guardStart(){
   if(guard.fs&&!fsEl())showGuard('Mode ujian',aturan,'Masuk layar penuh & mulai');
   else toast(aturan);
 }
-function guardStop(){guard.on=false;guard.fs=false;$('guard').classList.add('hidden');plgBadge(true);exitFs()}
+function guardStop(){clearExamInfo();guard.on=false;guard.fs=false;$('guard').classList.add('hidden');plgBadge(true);exitFs()}
 function showGuard(title,text,btn){$('guardTitle').textContent=title;$('guardText').textContent=text;$('guardBtn').textContent=btn;$('guard').classList.remove('hidden')}
 $('guardBtn').onclick=()=>{if(guard.fs)enterFs();$('guard').classList.add('hidden')};
 function plgBadge(hide){const b=$('plgBadge');if(hide||!guard.on||!guard.count){b.classList.add('hidden');return}b.textContent=`⚠ ${guard.count}${guard.maks?'/'+guard.maks:''} pelanggaran`;b.classList.remove('hidden')}
@@ -754,3 +762,37 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)violation('
 }));
 window.addEventListener('blur',()=>{setTimeout(()=>{if(!document.hidden&&!document.hasFocus())violation('KEHILANGAN_FOKUS')},400)});
 ['contextmenu','copy','cut','paste'].forEach(ev=>document.addEventListener(ev,e=>{if(examActive()&&e.target.closest&&e.target.closest('#examView'))e.preventDefault()}));
+
+/* ---------- Pulihkan sesi setelah halaman dimuat ulang ---------- */
+(async function restoreSession(){
+  let sv=null;try{sv=JSON.parse(localStorage.getItem(SK)||'null')}catch(e){}
+  if(!sv||!sv.token||!sv.profile||Date.now()-(sv.at||0)>SESS_MS){clearSess();return}
+  $('loginView').classList.add('hidden');            // cegah kedipan menu login
+  state.token=sv.token;state.profile=sv.profile;
+  try{
+    if(sv.profile.role==='SISWA'){
+      let ei=null;try{ei=JSON.parse(localStorage.getItem(SK_EXAM)||'null')}catch(e){}
+      if(ei&&ei.jadwalId){
+        try{
+          state.exam=await call('apiStartExam',state.token,ei.jadwalId,ei.token||'');
+          state.questionIndex=0;state.stimShown=null;show('examView');renderQuestion();startTimer();guardStart();
+          return;
+        }catch(e){
+          if(/Sesi (berakhir|login)/i.test(e.message))throw e;
+          state.exam=null;clearExamInfo();
+        }
+      }
+      await loadStudent();
+    }else{
+      $('adminName').textContent=sv.profile.nama||'Administrator';
+      $('adminAvatar').textContent=(sv.profile.nama||'A').charAt(0).toUpperCase();
+      show('adminView');
+      let pg='dashboard';try{pg=localStorage.getItem(SK_PAGE)||'dashboard'}catch(e){}
+      if(!document.querySelector('[data-page="'+pg+'"]'))pg='dashboard';
+      await adminPage(pg);
+    }
+  }catch(e){
+    if(/Sesi (berakhir|login)/i.test(e.message)){clearSess();state.token=null;state.profile=null;show('loginView');toast('Sesi berakhir. Silakan login kembali.')}
+    else{show('loginView');toast(e.message)}   // mis. tidak ada internet: sesi tetap tersimpan, coba muat ulang
+  }
+})();
