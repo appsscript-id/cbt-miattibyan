@@ -686,6 +686,15 @@ function countdownStart(){
 }
 function startTimer(){clearInterval(state.timer);const ex=state.exam;const off=(ex.serverNow||Date.now())-Date.now();const end=ex.started+ex.duration*60000;function tick(){state.remaining=Math.max(0,Math.ceil((end-(Date.now()+off))/1000));$('timer').textContent=String(Math.floor(state.remaining/60)).padStart(2,'0')+':'+String(state.remaining%60).padStart(2,'0');if(state.remaining<=0){clearInterval(state.timer);submitExam(true)}}tick();state.timer=setInterval(tick,1000)}
 function isAnswered(q){return q.tipe==='PGK'?(q.jawaban||[]).length>0:q.tipe==='BS'?Object.keys(q.jawaban||{}).length>0:!!q.jawaban}
+/* Tombol jadi "Selesaikan Ujian" jika soal ini satu-satunya yang belum terjawab (atau semua sudah terjawab dan ini soal terakhir). */
+function finishMode(){
+  const ex=state.exam,n=ex.questions.length,i=state.questionIndex;
+  const rem=[];ex.questions.forEach((q,k)=>{if(!isAnswered(q))rem.push(k)});
+  if(rem.length>1)state.finishIdx=-1;
+  if(rem.length===1&&rem[0]===i){state.finishIdx=i;return true}
+  if(rem.length===0)return i===n-1||state.finishIdx===i;
+  return false;
+}
 const HINT={PGK:'Pilih SEMUA jawaban yang benar (bisa lebih dari satu).',BS:'Tentukan Benar atau Salah untuk setiap pernyataan.'};
 function renderQuestion(){
   const ex=state.exam,q=ex.questions[state.questionIndex];if(!q)return;
@@ -710,7 +719,7 @@ function renderQuestion(){
   $('options').onclick=e=>{const b=e.target.closest('[data-bs]');if(b){setBS(b.dataset.bs,b.dataset.v);return}const o=e.target.closest('[data-option]');if(o)chooseOption(o.dataset.option)};
   $('markBtn').textContent=q.ragu?'★ Hapus tanda ragu-ragu':'☆ Tandai ragu-ragu';
   $('prevBtn').disabled=state.questionIndex===0;
-  {const last=state.questionIndex===ex.questions.length-1;$('nextBtn').textContent=last?(ex.questions.slice(0,-1).every(isAnswered)?'Selesaikan Ujian':'Ke soal belum terjawab'):'Berikutnya'}
+  $('nextBtn').textContent=finishMode()?'Selesaikan Ujian':'Berikutnya';
   $('numberGrid').innerHTML=ex.questions.map((x,i)=>`<button class="number-btn ${isAnswered(x)?'answered':''} ${x.ragu?'marked':''} ${i===state.questionIndex?'current':''}" data-index="${i}">${i+1}</button>`).join('');
   $('numberGrid').onclick=e=>{const b=e.target.closest('[data-index]');if(b){state.questionIndex=Number(b.dataset.index);renderQuestion();scrollToQuestion()}};
 }
@@ -722,9 +731,9 @@ $('markBtn').onclick=()=>{const q=state.exam.questions[state.questionIndex];q.ra
 $('prevBtn').onclick=()=>{if(state.questionIndex>0){state.questionIndex--;renderQuestion();scrollToQuestion()}};
 $('nextBtn').onclick=()=>{
   const ex=state.exam,n=ex.questions.length;
+  if(finishMode()){submitExam(false);return}
   if(state.questionIndex===n-1){
-    if(ex.questions.slice(0,-1).every(isAnswered)){submitExam(false);return}
-    const j=ex.questions.findIndex((q,i)=>i<n-1&&!isAnswered(q));state.questionIndex=j>=0?j:0;
+    const j=ex.questions.findIndex(q=>!isAnswered(q));state.questionIndex=j>=0?j:0;   // dari soal terakhir, lompat ke soal kosong
   }else state.questionIndex++;
   renderQuestion();scrollToQuestion();
 };
@@ -762,7 +771,6 @@ function guardStart(){
   if(!guard.on)return;
   const aturan=`Jangan berpindah tab, membuka aplikasi lain, atau ${guard.fs?'keluar dari layar penuh':'meninggalkan halaman ini'}. Setiap pelanggaran dicatat${guard.maks?` dan pada pelanggaran ke-${guard.maks} ujian otomatis dikumpulkan`:''}.`;
   if(guard.fs&&!fsEl())showGuard('Mode ujian',aturan,'Masuk layar penuh & mulai');
-  else toast(aturan);
 }
 function guardStop(){clearExamInfo();guard.on=false;guard.fs=false;$('guard').classList.add('hidden');plgBadge(true);exitFs()}
 function showGuard(title,text,btn){$('guardTitle').textContent=title;$('guardText').textContent=text;$('guardBtn').textContent=btn;$('guard').classList.remove('hidden')}
