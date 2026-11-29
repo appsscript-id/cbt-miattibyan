@@ -663,23 +663,26 @@ async function reviewExam(sesiId){try{toast('Memuat pembahasan...');const d=awai
 function tokenBox(){return new Promise(res=>{openModal('Token ujian',`<form id="tokForm" class="form-grid one-col"><p class="muted" style="margin:0">Masukkan token yang dibacakan pengawas. Kosongkan jika ujian ini tanpa token.</p><div><input name="tok" autocomplete="off" autocapitalize="characters" maxlength="12" placeholder="Contoh: K7PX2M" style="text-transform:uppercase;letter-spacing:3px;font-weight:800;font-size:18px;text-align:center"></div><div class="form-actions confirm-actions"><button type="button" class="btn light" data-cf="0">Batal</button><button class="btn primary">Mulai ujian</button></div></form>`);
   state.confirmRes=v=>{state.confirmRes=null;closeModal();res(v===false?null:v)};
   const f=$('tokForm');f.onsubmit=e=>{e.preventDefault();state.confirmRes(f.elements.tok.value.trim().toUpperCase())};setTimeout(()=>f.elements.tok.focus(),50)})}
-async function startExam(id){const token=await tokenBox();if(token===null)return;if(state.starting)return;state.starting=true;try{state.exam=await call('apiStartExam',state.token,id,token||'');saveExamInfo(id,token||'');state.questionIndex=0;state.stimShown=null;await countdownStart();show('examView');renderQuestion();startTimer();guardStart()}catch(e){toast(e.message)}finally{state.starting=false}}
-/* ---------- Hitung mundur 3, 2, 1, Mulai sebelum soal tampil ---------- */
+async function startExam(id){const token=await tokenBox();if(token===null)return;if(state.starting)return;state.starting=true;const cd=countdownStart();try{let loaded=false;const req=call('apiStartExam',state.token,id,token||'').then(r=>{loaded=true;return r});const [ex]=await Promise.all([req,cd.done.then(()=>{if(!loaded)cd.wait()})]);state.exam=ex;saveExamInfo(id,token||'');state.questionIndex=0;state.stimShown=null;show('examView');renderQuestion();startTimer();cd.cancel();guardStart()}catch(e){cd.cancel();state.exam=null;toast(e.message)}finally{state.starting=false}}
+/* ---------- Hitung mundur 3, 2, 1, Mulai (berjalan langsung, soal dimuat bersamaan) ---------- */
 function countdownStart(){
-  return new Promise(res=>{
-    const box=$('countdown'),num=$('cdNum');
-    if(!box){res();return}
-    const steps=['3','2','1','Mulai!'];let i=0;
-    box.classList.remove('hidden');
-    (function next(){
-      if(i>=steps.length){box.classList.add('hidden');num.textContent='';res();return}
-      num.textContent=steps[i];
-      num.classList.toggle('cd-go',i===steps.length-1);
-      num.classList.remove('cd-pop');void num.offsetWidth;num.classList.add('cd-pop');
-      const wait=i===steps.length-1?800:1000;i++;
-      setTimeout(next,wait);
-    })();
-  });
+  const box=$('countdown'),num=$('cdNum'),hint=$('cdHint');
+  let stop=false,timer=null,resolveDone;
+  const done=new Promise(r=>resolveDone=r);
+  if(!box){resolveDone();return {done,cancel(){}}}
+  const steps=['3','2','1','Mulai!'];let i=0;
+  if(hint)hint.textContent='Fokus dan kerjakan dengan tenang';
+  box.classList.remove('hidden');
+  (function next(){
+    if(stop)return;
+    if(i>=steps.length){resolveDone();return}
+    num.textContent=steps[i];
+    num.classList.toggle('cd-go',i===steps.length-1);
+    num.classList.remove('cd-pop');void num.offsetWidth;num.classList.add('cd-pop');
+    const wait=i===steps.length-1?800:1000;i++;
+    timer=setTimeout(next,wait);
+  })();
+  return {done,cancel(){stop=true;clearTimeout(timer);box.classList.add('hidden');num.textContent=''},wait(){if(hint)hint.textContent='Menyiapkan soal...'}};
 }
 function startTimer(){clearInterval(state.timer);const ex=state.exam;const off=(ex.serverNow||Date.now())-Date.now();const end=ex.started+ex.duration*60000;function tick(){state.remaining=Math.max(0,Math.ceil((end-(Date.now()+off))/1000));$('timer').textContent=String(Math.floor(state.remaining/60)).padStart(2,'0')+':'+String(state.remaining%60).padStart(2,'0');if(state.remaining<=0){clearInterval(state.timer);submitExam(true)}}tick();state.timer=setInterval(tick,1000)}
 function isAnswered(q){return q.tipe==='PGK'?(q.jawaban||[]).length>0:q.tipe==='BS'?Object.keys(q.jawaban||{}).length>0:!!q.jawaban}
