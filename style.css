@@ -139,3 +139,13 @@
 }
 @media(max-width:900px){.chart-grid{grid-template-columns:1fr}}
 @media(max-width:560px){.vchart{gap:3px;height:160px}.vcol:nth-child(even) .vlab{visibility:hidden}.vlab{font-size:9px}.token-big{font-size:22px}.exam-right{gap:6px}.plg-badge{font-size:11px;padding:4px 8px}.student-user{flex-wrap:wrap;justify-content:flex-end;gap:6px}}
+
+/* ---------- Hitung mundur sebelum ujian ---------- */
+.countdown{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:radial-gradient(circle at 50% 40%,#1d4ed8,#0b1b4d 70%);color:#fff;text-align:center;padding:24px}
+.countdown.hidden{display:none}
+.cd-label{font-size:clamp(14px,3.5vw,20px);font-weight:700;letter-spacing:3px;text-transform:uppercase;opacity:.85}
+.cd-num{font-size:clamp(120px,42vw,260px);font-weight:900;line-height:1;text-shadow:0 8px 40px rgba(0,0,0,.35)}
+.cd-num.cd-go{font-size:clamp(56px,18vw,130px);color:#fde68a}
+.cd-num.cd-pop{animation:cdPop .9s ease-out both}
+.cd-hint{font-size:clamp(13px,3vw,17px);opacity:.75}
+@keyframes cdPop{0%{transform:scale(.3);opacity:0}30%{transform:scale(1.15);opacity:1}60%{transform:scale(1)}100%{transform:scale(.92);opacity:.85}}
