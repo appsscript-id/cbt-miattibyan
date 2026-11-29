@@ -7,6 +7,54 @@ function saveSess(){try{localStorage.setItem(SK,JSON.stringify({token:state.toke
 function clearSess(){try{localStorage.removeItem(SK);localStorage.removeItem(SK_PAGE);localStorage.removeItem(SK_EXAM)}catch(e){}}
 function saveExamInfo(id,tok){try{localStorage.setItem(SK_EXAM,JSON.stringify({jadwalId:id,token:tok}))}catch(e){}}
 function clearExamInfo(){try{localStorage.removeItem(SK_EXAM)}catch(e){}}
+
+/* ---------- Kamera ujian ----------
+   aktif : kamera dinyalakan saat siswa masuk ujian (tampil pratinjau kecil di pojok layar)
+   wajib : true  = ujian tidak bisa dimulai / dilanjutkan bila kamera tidak aktif
+           false = jika kamera gagal, ujian tetap berjalan
+   Gambar hanya ditampilkan di layar siswa, tidak direkam dan tidak dikirim ke server. */
+const KAMERA={aktif:true,wajib:true};
+const cam={stream:null,err:null};
+const camLive=()=>!!(cam.stream&&cam.stream.getVideoTracks().some(t=>t.readyState==='live'));
+async function camStart(){
+  if(!KAMERA.aktif)return true;
+  if(camLive())return true;
+  cam.err=null;
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){cam.err={name:'NoApi'};return false}
+  try{
+    const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:320},height:{ideal:240}},audio:false});
+    cam.stream=st;
+    const v=$('camVideo');v.srcObject=st;try{const pr=v.play();if(pr&&pr.catch)pr.catch(()=>{})}catch(e){}
+    st.getVideoTracks().forEach(t=>{t.onended=camLost});
+    $('camBox').classList.remove('hidden');
+    return true;
+  }catch(e){cam.err=e;return false}
+}
+function camStop(){
+  if(cam.stream){cam.stream.getTracks().forEach(t=>{t.onended=null;try{t.stop()}catch(e){}})}
+  cam.stream=null;const v=$('camVideo');if(v)v.srcObject=null;
+  const b=$('camBox');if(b)b.classList.add('hidden');
+}
+function camMsg(){
+  const n=(cam.err&&cam.err.name)||'';
+  if(n==='NotAllowedError'||n==='SecurityError')return 'Izin kamera ditolak. Izinkan akses kamera pada browser (ikon gembok di samping alamat), lalu coba lagi.';
+  if(n==='NotFoundError'||n==='OverconstrainedError')return 'Kamera tidak ditemukan di perangkat ini.';
+  if(n==='NotReadableError')return 'Kamera sedang dipakai aplikasi lain. Tutup aplikasi itu, lalu coba lagi.';
+  return 'Kamera tidak dapat diaktifkan di perangkat ini.';
+}
+/** Dipanggil sebelum ujian dimulai. false = batalkan masuk ujian. */
+async function camPrepare(){
+  if(!KAMERA.aktif)return true;
+  const ok=await camStart();
+  if(ok)return true;
+  if(KAMERA.wajib){toast(camMsg());return false}
+  toast('Kamera tidak aktif, ujian tetap dilanjutkan.');return true;
+}
+function camLost(){
+  if(!KAMERA.aktif||!KAMERA.wajib||!state.exam||guard.submitting||$('examView').classList.contains('hidden'))return;
+  guard.camNeed=true;
+  showGuard('Kamera terputus','Aktifkan kembali kamera untuk melanjutkan ujian. Waktu ujian tetap berjalan.','Aktifkan kamera');
+}
 function show(id){['loginView','adminView','studentView','examView'].forEach(x=>$(x).classList.add('hidden'));$(id).classList.remove('hidden')}
 function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),3500)}
 const API_URL='https://script.google.com/macros/s/AKfycbwc79e30TT28ngUuIyLBgqoee0s3LCqdu9hP5wD4bY2RQlL96p3IMkmovgYKXBF4w0d/exec';
@@ -100,7 +148,7 @@ function confirmBox(title,html,okText='Ya, lanjutkan',danger){
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();try{const r=await call('apiLogin',$('username').value,$('password').value,$('loginRole').value);state.token=r.token;state.profile=r.profile;saveSess();if(r.profile.role==='SISWA'){await loadStudent();}else{ $('adminName').textContent=r.profile.nama;$('adminAvatar').textContent=(r.profile.nama||'A').charAt(0).toUpperCase();show('adminView');await adminPage('dashboard');}}catch(err){toast(err.message)}});
 $('adminLogout').onclick=logout;$('studentLogout').onclick=logout;
 $('studentPw').onclick=()=>openModal('Ganti password',`<form id="spwForm" class="form-grid one-col"><div><label>Password lama</label><input type="password" name="lama" required autocomplete="current-password"></div><div><label>Password baru (min. 6 karakter)</label><input type="password" name="baru" required minlength="6" autocomplete="new-password"></div><div><label>Ulangi password baru</label><input type="password" name="baru2" required minlength="6" autocomplete="new-password"></div><div class="form-actions"><button class="btn primary">Simpan password</button></div></form>`);
-async function logout(){try{await call('apiLogout',state.token)}catch(e){}clearSess();state.token=null;state.profile=null;state.exam=null;state.dash=null;state.hasil=null;state.adminData=null;state.list={};state.edit={};state.importPrev=null;state.importRes=null;state.hasilFilter={jadwalId:'',kelasId:''};state.qImportPrev=null;state.qImportRes=null;state.pkg=null;state.kartu=null;closeModal();clearInterval(state.timer);clearInterval(state.dashTimer);guardStop();show('loginView');$('loginForm').reset()}
+async function logout(){try{await call('apiLogout',state.token)}catch(e){}clearSess();camStop();state.token=null;state.profile=null;state.exam=null;state.dash=null;state.hasil=null;state.adminData=null;state.list={};state.edit={};state.importPrev=null;state.importRes=null;state.hasilFilter={jadwalId:'',kelasId:''};state.qImportPrev=null;state.qImportRes=null;state.pkg=null;state.kartu=null;closeModal();clearInterval(state.timer);clearInterval(state.dashTimer);guardStop();show('loginView');$('loginForm').reset()}
 $('adminNav').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b)adminPage(b.dataset.page)});
 
 /* ---------- Navigasi admin ---------- */
@@ -663,7 +711,7 @@ async function reviewExam(sesiId){try{toast('Memuat pembahasan...');const d=awai
 function tokenBox(){return new Promise(res=>{openModal('Token ujian',`<form id="tokForm" class="form-grid one-col"><p class="muted" style="margin:0">Masukkan token yang dibacakan pengawas. Kosongkan jika ujian ini tanpa token.</p><div><input name="tok" autocomplete="off" autocapitalize="characters" maxlength="12" placeholder="Contoh: K7PX2M" style="text-transform:uppercase;letter-spacing:3px;font-weight:800;font-size:18px;text-align:center"></div><div class="form-actions confirm-actions"><button type="button" class="btn light" data-cf="0">Batal</button><button class="btn primary">Mulai ujian</button></div></form>`);
   state.confirmRes=v=>{state.confirmRes=null;closeModal();res(v===false?null:v)};
   const f=$('tokForm');f.onsubmit=e=>{e.preventDefault();state.confirmRes(f.elements.tok.value.trim().toUpperCase())};setTimeout(()=>f.elements.tok.focus(),50)})}
-async function startExam(id){const token=await tokenBox();if(token===null)return;if(state.starting)return;state.starting=true;const cd=countdownStart();try{let loaded=false;const req=call('apiStartExam',state.token,id,token||'').then(r=>{loaded=true;return r});const [ex]=await Promise.all([req,cd.done.then(()=>{if(!loaded)cd.wait()})]);state.exam=ex;saveExamInfo(id,token||'');state.questionIndex=0;state.stimShown=null;show('examView');renderQuestion();startTimer();cd.cancel();guardStart()}catch(e){cd.cancel();state.exam=null;toast(e.message)}finally{state.starting=false}}
+async function startExam(id){const token=await tokenBox();if(token===null)return;if(state.starting)return;state.starting=true;if(!(await camPrepare())){state.starting=false;return}const cd=countdownStart();try{let loaded=false;const req=call('apiStartExam',state.token,id,token||'').then(r=>{loaded=true;return r});const [ex]=await Promise.all([req,cd.done.then(()=>{if(!loaded)cd.wait()})]);state.exam=ex;saveExamInfo(id,token||'');state.questionIndex=0;state.stimShown=null;show('examView');renderQuestion();startTimer();cd.cancel();guardStart()}catch(e){cd.cancel();camStop();state.exam=null;toast(e.message)}finally{state.starting=false}}
 /* ---------- Hitung mundur 3, 2, 1, Mulai (berjalan langsung, soal dimuat bersamaan) ---------- */
 function countdownStart(){
   const box=$('countdown'),num=$('cdNum'),hint=$('cdHint');
@@ -751,9 +799,10 @@ async function submitExam(auto){
   const ex=state.exam;
   showResultPending();   // kartu hasil langsung tampil, nilai diisi setelah server menjawab
   try{await state.saveQueue;const r=await call('apiSubmitExam',state.token,ex.sessionId,ex.accessToken);showExamResult(r)}
-  catch(e){toast(e.message);guard.submitting=false;if(state.exam===ex){show('examView');renderQuestion();if(!auto)startTimer()}}
+  catch(e){toast(e.message);guard.submitting=false;if(state.exam===ex){if(cam.stream)$('camBox').classList.remove('hidden');show('examView');renderQuestion();if(!auto)startTimer()}}
 }
 function showResultPending(){
+  $('camBox').classList.add('hidden');
   show('studentView');
   $('studentContent').innerHTML='<div class="panel result-box"><span class="pill">UJIAN SELESAI</span><h2>Hasil ujian</h2><div class="result-score result-wait">···</div><p>Jawaban sedang dikirim dan nilai dihitung...</p></div>';
   window.scrollTo(0,0);
@@ -766,22 +815,26 @@ function showExamResult(r,pesan){
 }
 
 /* ---------- Anti-curang: layar penuh & deteksi pindah tab ---------- */
-const guard={on:false,fs:false,last:0,pause:false,submitting:false,count:0,maks:0};
+const guard={camNeed:false,on:false,fs:false,last:0,pause:false,submitting:false,count:0,maks:0};
 const fsEl=()=>document.fullscreenElement||document.webkitFullscreenElement;
 const fsOk=()=>!!(document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen);
 function enterFs(){const el=document.documentElement;try{const p=(el.requestFullscreen||el.webkitRequestFullscreen).call(el);if(p&&p.catch)p.catch(()=>{})}catch(e){}}
 function exitFs(){try{if(fsEl()){const p=(document.exitFullscreen||document.webkitExitFullscreen).call(document);if(p&&p.catch)p.catch(()=>{})}}catch(e){}}
 const isMobileDev=()=>/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||(navigator.maxTouchPoints>1&&Math.min(screen.width,screen.height)<900);
 function guardStart(){
-  const ac=state.exam.antiCurang||{};guard.on=!!ac.aktif;guard.fs=guard.on&&!!ac.layarPenuh&&fsOk()&&!isMobileDev();guard.maks=ac.maks||0;guard.count=state.exam.pelanggaran||0;guard.submitting=false;guard.pause=false;guard.last=0;
+  const ac=state.exam.antiCurang||{};guard.on=!!ac.aktif;guard.fs=guard.on&&!!ac.layarPenuh&&fsOk()&&!isMobileDev();guard.maks=ac.maks||0;guard.count=state.exam.pelanggaran||0;guard.submitting=false;guard.pause=false;guard.last=0;guard.camNeed=false;
   plgBadge();
+  if(KAMERA.aktif&&KAMERA.wajib&&!camLive()){guard.camNeed=true;showGuard('Kamera belum aktif','Aktifkan kamera untuk melanjutkan ujian.','Aktifkan kamera')}
   if(!guard.on)return;
   const aturan=`Jangan berpindah tab, membuka aplikasi lain, atau ${guard.fs?'keluar dari layar penuh':'meninggalkan halaman ini'}. Setiap pelanggaran dicatat${guard.maks?` dan pada pelanggaran ke-${guard.maks} ujian otomatis dikumpulkan`:''}.`;
-  if(guard.fs&&!fsEl())showGuard('Mode ujian',aturan,'Masuk layar penuh & mulai');
+  if(guard.fs&&!fsEl()&&!guard.camNeed)showGuard('Mode ujian',aturan,'Masuk layar penuh & mulai');
 }
-function guardStop(){clearExamInfo();guard.on=false;guard.fs=false;$('guard').classList.add('hidden');plgBadge(true);exitFs()}
+function guardStop(){clearExamInfo();camStop();guard.on=false;guard.fs=false;$('guard').classList.add('hidden');plgBadge(true);exitFs()}
 function showGuard(title,text,btn){$('guardTitle').textContent=title;$('guardText').textContent=text;$('guardBtn').textContent=btn;$('guard').classList.remove('hidden')}
-$('guardBtn').onclick=()=>{if(guard.fs)enterFs();$('guard').classList.add('hidden')};
+$('guardBtn').onclick=async()=>{
+  if(guard.camNeed){const ok=await camStart();if(!ok){toast(camMsg());return}guard.camNeed=false}
+  if(guard.fs)enterFs();$('guard').classList.add('hidden');
+};
 function plgBadge(hide){const b=$('plgBadge');if(hide||!guard.on||!guard.count){b.classList.add('hidden');return}b.textContent=`⚠ ${guard.count}${guard.maks?'/'+guard.maks:''} pelanggaran`;b.classList.remove('hidden')}
 const examActive=()=>guard.on&&state.exam&&!guard.submitting&&!$('examView').classList.contains('hidden');
 async function violation(jenis){
@@ -818,7 +871,7 @@ window.addEventListener('blur',()=>{setTimeout(()=>{if(!document.hidden&&!docume
       if(ei&&ei.jadwalId){
         try{
           state.exam=await call('apiStartExam',state.token,ei.jadwalId,ei.token||'');
-          state.questionIndex=0;state.stimShown=null;show('examView');renderQuestion();startTimer();guardStart();
+          state.questionIndex=0;state.stimShown=null;await camStart();show('examView');renderQuestion();startTimer();guardStart();
           return;
         }catch(e){
           if(/Sesi (berakhir|login)/i.test(e.message))throw e;
