@@ -418,7 +418,18 @@ function renderClasses(){
 }
 
 /* ---------- Bank soal ---------- */
-const MAPEL=['Bahasa Indonesia','Matematika'],KODE=['A','B','C','D','E','F'];
+const MAPEL_DASAR=['Bahasa Indonesia','Matematika'],KODE=['A','B','C','D','E','F'],MAPEL_BARU='__baru';
+/** Daftar mapel: bawaan + semua mapel yang sudah ada di soal/paket/bacaan (mis. Fikih setelah diimpor). */
+function mapelList(){const d=state.adminData||{},s=new Set(MAPEL_DASAR);['soal','paket','stimulus'].forEach(k=>(d[k]||[]).forEach(x=>{const m=String(x.MataPelajaran||'').trim();if(m)s.add(m)}));return [...s]}
+function mapelOpts(sel){return mapelList().map(m=>opt(m,m,m===sel)).join('')+opt(MAPEL_BARU,'+ Mapel baru...',false)}
+document.addEventListener('change',e=>{
+  const s=e.target;if(!s||s.tagName!=='SELECT'||s.value!==MAPEL_BARU)return;
+  let n=(prompt('Nama mata pelajaran baru (contoh: Fikih)')||'').replace(/\s+/g,' ').trim();
+  n=n.split(' ').map(w=>w.charAt(0).toUpperCase()+w.slice(1)).join(' ').slice(0,60);
+  if(!n){const f=[...s.options].find(o=>o.value!==MAPEL_BARU);s.value=f?f.value:'';return}
+  let o=[...s.options].find(x=>x.value===n);if(!o){o=new Option(n,n);s.add(o,s.options[s.options.length-1])}
+  s.value=n;s.dispatchEvent(new Event('change',{bubbles:true}));
+});
 const TIPE={PG:'Pilihan ganda',PGK:'Pilihan ganda kompleks',BS:'Benar / Salah'};
 const LEVEL=['Mudah','Sedang','Sulit'];
 function materiOf(soal,mapel){return [...new Set(soal.filter(q=>!mapel||q.MataPelajaran===mapel).map(q=>String(q.Materi||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b))}
@@ -429,13 +440,13 @@ function formQuestion(F){
 }
 function renderQuestions(){
   const d=state.adminData,ed=state.edit.soal,v=ed||{};
-  const tipe=v.TipeSoal||'PG',mapel=v.MataPelajaran||MAPEL[0];
+  const tipe=v.TipeSoal||'PG',mapel=v.MataPelajaran||MAPEL_DASAR[0];
   const ops=ed?d.opsi.filter(o=>o.SoalID===ed.SoalID):[];
   const op=k=>ops.find(o=>String(o.KodeOpsi).toUpperCase()===k)||{};
   const stName=id=>(d.stimulus.find(s=>s.StimulusID===id)||{}).Judul||'';
   $('adminContent').innerHTML=pageHead('Bank soal','Pilihan ganda, pilihan ganda kompleks, dan benar/salah. Rumus ditulis di antara tanda $, misalnya $\\frac{3}{4}$, $2^3$, atau $12 \\times 5$.')
   +`<div class="panel form-panel"><h3>${formTitle('soal','soal')}</h3><form id="questionForm" class="form-grid" data-tipe="${tipe}">
-    <div><label>Mata pelajaran *</label><select name="mapel">${MAPEL.map(m=>opt(m,m,m===mapel)).join('')}</select></div>
+    <div><label>Mata pelajaran *</label><select name="mapel">${mapelOpts(mapel)}</select></div>
     <div><label>Tipe soal *</label><select name="tipe">${Object.keys(TIPE).map(k=>opt(k,TIPE[k],k===tipe)).join('')}</select></div>
     <div><label>Materi</label><input name="materi" list="materiList" placeholder="Contoh: Pecahan" value="${esc(v.Materi||'')}"><datalist id="materiList">${materiOf(d.soal).map(m=>`<option value="${esc(m)}">`).join('')}</datalist></div>
     <div><label>Tingkat kesulitan</label><select name="level">${LEVEL.map(l=>opt(l,l,l===(v.TingkatKesulitan||'Sedang'))).join('')}</select></div>
@@ -479,7 +490,7 @@ function questionImportPanel(){
   return `<div class="panel form-panel"><h3>Import soal dari Excel / CSV</h3>
   <p class="muted tiny">Kolom: <b>${QTPL_HEAD.join(', ')}</b>. Kolom gambar opsi opsional: <b>Gambar A</b> … <b>Gambar F</b>.</p>
   <ul class="tiny muted import-help"><li><b>Tipe</b>: PG, PGK (pilihan ganda kompleks), atau BS (benar/salah). Kosong = PG.</li><li><b>Kunci</b>: PG → satu huruf (C). PGK → beberapa huruf (A,C). BS → B/S berurutan sesuai pernyataan A, B, C… (B,S,B).</li><li><b>Bacaan</b>: judul teks bacaan. Isi <b>Teks Bacaan</b> cukup di baris pertama; baris berikutnya dengan judul yang sama memakai bacaan itu. Judul yang sudah ada di menu Teks Bacaan langsung dipakai.</li><li>Rumus ditulis di antara tanda $, misalnya $\\frac{1}{2}$.</li></ul>
-  <div class="form-grid"><div><label>File (.xlsx, .xls, .csv)</label><input type="file" id="qImportFile" accept=".xlsx,.xls,.csv"></div><div><label>Mapel default (jika kolom Mapel kosong)</label><select id="qImportMapel">${opt('','- tidak ada -',true)}${MAPEL.map(m=>opt(m,m,false)).join('')}</select></div></div>
+  <div class="form-grid"><div><label>File (.xlsx, .xls, .csv)</label><input type="file" id="qImportFile" accept=".xlsx,.xls,.csv"></div><div><label>Mapel default (jika kolom Mapel kosong)</label><select id="qImportMapel">${opt('','- tidak ada -',true)}${mapelOpts('')}</select></div></div>
   <div class="form-actions"><button type="button" class="btn light" data-act="qtpl">Unduh template</button><button type="button" class="btn primary" id="qImportGo" disabled>Mulai import</button></div><div id="qImportInfo">${resultHtml}</div></div>`;
 }
 function downloadQuestionTemplate(){
@@ -537,7 +548,7 @@ function renderStimulus(){
   const cnt={};d.soal.forEach(q=>{if(q.StimulusID)cnt[q.StimulusID]=(cnt[q.StimulusID]||0)+1});
   $('adminContent').innerHTML=pageHead('Teks bacaan','Bacaan (stimulus) yang dipakai beberapa soal sekaligus. Saat ujian, soal dengan bacaan yang sama selalu tampil berurutan.')
   +`<div class="panel form-panel"><h3>${formTitle('stimulus','teks bacaan')}</h3><form id="stimForm" class="form-grid">
-    <div><label>Mata pelajaran *</label><select name="mapel">${MAPEL.map(m=>opt(m,m,m===(v.MataPelajaran||MAPEL[0]))).join('')}</select></div>
+    <div><label>Mata pelajaran *</label><select name="mapel">${mapelOpts(v.MataPelajaran||MAPEL_DASAR[0])}</select></div>
     <div><label>Judul bacaan *</label><input name="judul" required placeholder="Contoh: Kebun Sekolah" value="${esc(v.Judul||'')}"></div>
     <div class="wide"><label>Teks bacaan</label><textarea name="teks" rows="9">${esc(v.Teks||'')}</textarea></div>
     <div class="wide"><label>URL gambar / tabel / grafik (opsional)</label><input name="gambar" placeholder="https://..." value="${esc(v.GambarURL||'')}"></div>
@@ -557,7 +568,7 @@ function renderPackages(){
   state.pkg={mode:sel.length?'pilih':mat.length?'materi':'semua',pick:sel.slice(),materi:mat.slice()};
   const sumber=p=>{const s=pj(p.SoalJSON,[]),m=pj(p.FilterMateri,[]);return s.length?s.length+' soal dipilih':m.length?'Materi: '+m.join(', '):'Semua soal aktif'};
   $('adminContent').innerHTML=pageHead('Paket ujian','Kelompokkan soal menjadi latihan atau simulasi TKA.')
-  +`<div class="panel form-panel"><h3>${formTitle('paket','paket')}</h3><form id="packageForm" class="form-grid"><div><label>Nama paket *</label><input name="nama" required value="${esc(v.NamaPaket||'')}"></div><div><label>Jenis</label><select name="jenis">${opt('LATIHAN','Latihan',v.JenisPaket!=='SIMULASI')}${opt('SIMULASI','Simulasi ujian',v.JenisPaket==='SIMULASI')}</select></div><div><label>Mata pelajaran *</label><select name="mapel">${MAPEL.map(m=>opt(m,m,m===v.MataPelajaran)).join('')}</select></div><div><label>Durasi (menit)</label><input name="durasi" type="number" min="1" value="${esc(v.DurasiMenit||60)}"></div><div><label>Jumlah soal (0 = semua)</label><input name="jumlah" type="number" min="0" value="${esc(v.JumlahSoal||0)}"></div><div><label>Acak soal</label>${yn('acak',ed?v.AcakSoal==='YA':true)}</div><div><label>Acak opsi</label>${yn('acakOpsi',ed?v.AcakOpsi==='YA':true)}</div><div><label>Tampilkan nilai ke siswa</label>${yn('tampil',ed?v.TampilkanHasil==='YA':true)}</div><div><label>Pembahasan untuk siswa</label><select name="pembahasan">${Object.keys(PEMBAHASAN).map(k=>opt(k,PEMBAHASAN[k],k===(v.TampilkanPembahasan||'TIDAK'))).join('')}</select></div>
+  +`<div class="panel form-panel"><h3>${formTitle('paket','paket')}</h3><form id="packageForm" class="form-grid"><div><label>Nama paket *</label><input name="nama" required value="${esc(v.NamaPaket||'')}"></div><div><label>Jenis</label><select name="jenis">${opt('LATIHAN','Latihan',v.JenisPaket!=='SIMULASI')}${opt('SIMULASI','Simulasi ujian',v.JenisPaket==='SIMULASI')}</select></div><div><label>Mata pelajaran *</label><select name="mapel">${mapelOpts(v.MataPelajaran||MAPEL_DASAR[0])}</select></div><div><label>Durasi (menit)</label><input name="durasi" type="number" min="1" value="${esc(v.DurasiMenit||60)}"></div><div><label>Jumlah soal (0 = semua)</label><input name="jumlah" type="number" min="0" value="${esc(v.JumlahSoal||0)}"></div><div><label>Acak soal</label>${yn('acak',ed?v.AcakSoal==='YA':true)}</div><div><label>Acak opsi</label>${yn('acakOpsi',ed?v.AcakOpsi==='YA':true)}</div><div><label>Tampilkan nilai ke siswa</label>${yn('tampil',ed?v.TampilkanHasil==='YA':true)}</div><div><label>Pembahasan untuk siswa</label><select name="pembahasan">${Object.keys(PEMBAHASAN).map(k=>opt(k,PEMBAHASAN[k],k===(v.TampilkanPembahasan||'TIDAK'))).join('')}</select></div>
     <div><label>Sumber soal</label><select name="mode">${opt('semua','Semua soal aktif mapel ini',state.pkg.mode==='semua')}${opt('materi','Filter per materi',state.pkg.mode==='materi')}${opt('pilih','Pilih soal satu per satu',state.pkg.mode==='pilih')}</select></div>
     <div class="wide" id="pkgSource"></div>
     <div class="wide"><label>Deskripsi</label><textarea name="deskripsi">${esc(v.Deskripsi||'')}</textarea></div><div class="form-actions"><button class="btn primary">${ed?'Simpan perubahan':'Simpan paket'}</button>${cancelBtn('paket')}</div></form></div>`
