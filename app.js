@@ -730,8 +730,8 @@ function renderCards(){
   const cnt=id=>d.siswa.filter(x=>x.KelasID===id&&x.Status!=='NONAKTIF').length;
   const kelasName=id=>(d.kelas.find(k=>k.KelasID===id)||{}).NamaKelas||'-';
   const siswaAktif=d.siswa.filter(x=>x.Status!=='NONAKTIF');
-  const res=K.hasil?`<div class="info-box"><b>Password baru untuk ${esc(K.hasil.kelas)} (${K.hasil.siswa.length} siswa) sudah dibuat.</b> Password lama tidak berlaku lagi. Cetak atau unduh sekarang — password tidak dapat dilihat lagi setelah halaman ditutup.<div class="form-actions"><button type="button" class="btn primary small-btn" onclick="printCards(state.kartu.hasil.siswa,true,state.kartu.a5)">🖨 Cetak kartu</button><button type="button" class="btn light small-btn" onclick="downloadKartuXlsx()">Unduh daftar akun (Excel)</button></div></div>`:'';
-  const res1=S1.hasil?`<div class="info-box"><b>Password baru untuk ${esc(S1.hasil.nama)} sudah dibuat.</b> Username: <b class="k-mono">${esc(S1.hasil.username)}</b> · Password: <b class="k-mono">${esc(S1.hasil.password)}</b><br>Password lama tidak berlaku lagi dan password ini tidak dapat dilihat lagi setelah halaman ditutup.<div class="form-actions"><button type="button" class="btn primary small-btn" onclick="printCards([state.kartu1.hasil],true,true)">🖨 Cetak ulang kartu A5</button></div></div>`:'';
+  const res=K.hasil?`<div class="info-box"><b>Password baru untuk ${esc(K.hasil.kelas)} (${K.hasil.siswa.length} siswa) sudah dibuat.</b> Password lama tidak berlaku lagi. Cetak atau unduh sekarang — password tidak dapat dilihat lagi setelah halaman ditutup.<div class="form-actions"><button type="button" class="btn primary small-btn" onclick="printCards(state.kartu.hasil.siswa,true,state.kartu.a5)">🖨 Cetak kartu</button><button type="button" class="btn light small-btn" onclick="saveCards(state.kartu.hasil.siswa,true,state.kartu.a5,'pdf','kartu_'+kxName(state.kartu.hasil.kelas))">⬇ Simpan PDF</button><button type="button" class="btn light small-btn" onclick="downloadKartuXlsx()">Unduh daftar akun (Excel)</button></div></div>`:'';
+  const res1=S1.hasil?`<div class="info-box"><b>Password baru untuk ${esc(S1.hasil.nama)} sudah dibuat.</b> Username: <b class="k-mono">${esc(S1.hasil.username)}</b> · Password: <b class="k-mono">${esc(S1.hasil.password)}</b><br>Password lama tidak berlaku lagi dan password ini tidak dapat dilihat lagi setelah halaman ditutup.<div class="form-actions"><button type="button" class="btn primary small-btn" onclick="printCards([state.kartu1.hasil],true,true)">🖨 Cetak ulang kartu A5</button><button type="button" class="btn light small-btn" onclick="saveCards([state.kartu1.hasil],true,true,'pdf','kartu_'+kxName(state.kartu1.hasil.username))">⬇ Simpan PDF</button><button type="button" class="btn light small-btn" onclick="saveCards([state.kartu1.hasil],true,true,'jpeg')">⬇ Simpan JPEG</button></div></div>`:'';
   $('adminContent').innerHTML=pageHead('Kartu peserta','Cetak kartu login siswa berisi nama, kelas, username, password, dan QR code alamat aplikasi.')
   +`<div class="panel form-panel"><h3>Alamat web di QR code</h3><div class="inline-field"><input id="kUrl" value="${esc(loginUrl())}" placeholder="${esc(defaultUrl())}"><button type="button" class="btn light" id="kUrlSave">Simpan</button></div><p class="tiny muted field-note">Alamat yang dibuka siswa saat memindai QR code. Kosongkan untuk memakai alamat aplikasi ini.</p></div>
   <div class="panel form-panel"><h3>Cetak kartu satu siswa (kertas A5)</h3><p class="tiny muted field-note">Satu kartu besar di tengah kertas A5 (atas-bawah dan kiri-kanan), lengkap dengan QR code. Siswa cukup memindai QR untuk membuka aplikasi.</p>
@@ -739,11 +739,11 @@ function renderCards(){
   <div><label>Cari siswa</label><input id="k1Cari" placeholder="Ketik nama / NISN / username"></div>
   <div class="wide"><label>Siswa</label><select id="k1Siswa"></select></div>
   <div><label>Password di kartu</label><select id="k1Mode">${opt('baru','Buat password baru (untuk dibagikan)',S1.mode!=='kosong')}${opt('kosong','Kosongkan (diisi tangan / sudah tahu)',S1.mode==='kosong')}</select></div></div>
-  <div class="form-actions"><button type="button" class="btn primary" id="k1Go">🖨 Cetak kartu A5</button></div>${res1}
+  <div class="form-actions"><button type="button" class="btn primary" id="k1Go">🖨 Cetak kartu A5</button><button type="button" class="btn light" id="k1Pdf">⬇ Simpan PDF</button><button type="button" class="btn light" id="k1Jpg">⬇ Simpan JPEG</button></div>${res1}
   <div class="card-preview card-preview-a5" id="k1Prev"></div></div>
   <div class="panel form-panel"><h3>Cetak kartu per kelas</h3><div class="form-grid"><div><label>Kelas</label><select id="kKelas">${kelas.map(k=>opt(k.KelasID,`${k.NamaKelas} (${cnt(k.KelasID)} siswa)`,k.KelasID===K.kelasId)).join('')}</select></div><div><label>Password di kartu</label><select id="kMode">${opt('baru','Buat password baru (untuk dibagikan)',K.mode!=='kosong')}${opt('kosong','Kosongkan (diisi tangan / sudah tahu)',K.mode==='kosong')}</select></div><div><label>Ukuran kertas</label><select id="kUkuran">${opt('A4','A4 — 8 kartu per halaman',!K.a5)}${opt('A5','A5 — 1 kartu besar per halaman',!!K.a5)}</select></div></div>
   <p class="tiny muted field-note">Password tersimpan dalam bentuk terenkripsi sehingga tidak bisa ditampilkan ulang. Pilihan <b>Buat password baru</b> mengganti password semua siswa aktif di kelas tersebut.</p>
-  <div class="form-actions"><button type="button" class="btn primary" id="kGo">Siapkan kartu</button></div>${res}
+  <div class="form-actions"><button type="button" class="btn primary" id="kGo">🖨 Cetak kartu</button><button type="button" class="btn light" id="kPdf">⬇ Simpan PDF</button></div>${res}
   <div class="card-preview">${cardHtml({nama:'Nama Siswa',nisn:'0012345678',kelas:'VI-A',username:'contoh01',password:'Ab3xY9'})}</div></div>`;
 
   $('kUrlSave').onclick=()=>{const v=$('kUrl').value.trim();if(v&&!/^https?:\/\//i.test(v)){toast('Alamat harus diawali http:// atau https://');return}try{v?localStorage.setItem('cbt_kartu_url',v):localStorage.removeItem('cbt_kartu_url')}catch(e){}toast('Alamat QR code disimpan.');renderCards()};
@@ -760,29 +760,31 @@ function renderCards(){
   };
   $('k1Kelas').onchange=fill;$('k1Cari').oninput=debounce(fill,250);$('k1Siswa').onchange=prev;
   fill();
-  $('k1Go').onclick=async()=>{
+  /* Siapkan data kartu (bila perlu buat password baru), lalu cetak / simpan */
+  const single=async act=>{
     const s=pick();if(!s){toast('Pilih siswa terlebih dahulu.');return}
     const mode=$('k1Mode').value;state.kartu1={kelasId:$('k1Kelas').value,siswaId:s.SiswaID,mode};
-    const c=toCard(s);
-    if(mode==='kosong'){printCards([c],false,true);return}
-    if(!await confirmBox('Buat password baru',`Password <b>${esc(s.NamaSiswa)}</b> (${esc(s.Username)}) akan diganti dengan password acak baru. Password lama tidak berlaku lagi.`,'Ganti password & cetak',true))return;
-    try{toast('Membuat password baru...');const r=await call('apiResetStudentPassword',state.token,s.SiswaID,'');c.password=r.password;c.username=r.username;state.kartu1.hasil=c;renderCards();printCards([c],true,true)}catch(e){toast(e.message)}
+    const c=toCard(s),go=pw=>act==='print'?printCards([c],pw,true):saveCards([c],pw,true,act,'kartu_'+kxName(c.username));
+    if(mode==='kosong'){go(false);return}
+    if(!await confirmBox('Buat password baru',`Password <b>${esc(s.NamaSiswa)}</b> (${esc(s.Username)}) akan diganti dengan password acak baru. Password lama tidak berlaku lagi.`,'Ganti password & lanjutkan',true))return;
+    try{toast('Membuat password baru...');const r=await call('apiResetStudentPassword',state.token,s.SiswaID,'');c.password=r.password;c.username=r.username;state.kartu1.hasil=c;renderCards();go(true)}catch(e){toast(e.message)}
   };
+  $('k1Go').onclick=()=>single('print');$('k1Pdf').onclick=()=>single('pdf');$('k1Jpg').onclick=()=>single('jpeg');
 
   /* --- per kelas --- */
-  $('kGo').onclick=async()=>{
+  const perKelas=async act=>{
     const kid=$('kKelas').value,mode=$('kMode').value,a5=$('kUkuran').value==='A5';if(!kid){toast('Pilih kelas.');return}
     state.kartu={kelasId:kid,mode,a5};
-    const k=d.kelas.find(x=>x.KelasID===kid);
-    if(mode==='kosong'){const list=d.siswa.filter(x=>x.KelasID===kid&&x.Status!=='NONAKTIF').sort((a,b)=>String(a.NamaSiswa).localeCompare(String(b.NamaSiswa))).map(x=>({nama:x.NamaSiswa,nisn:x.NISN,kelas:k.NamaKelas,username:x.Username,password:''}));if(!list.length){toast('Tidak ada siswa aktif di kelas ini.');return}printCards(list,false,a5);return}
-    if(!await confirmBox('Buat password baru',`Password <b>${cnt(kid)} siswa aktif</b> di kelas <b>${esc(k.NamaKelas)}</b> akan diganti dengan password acak baru. Password lama tidak berlaku lagi.`,'Ganti password & siapkan kartu',true))return;
-    try{toast('Membuat password baru...');const r=await call('apiResetPasswordKelas',state.token,kid);state.kartu.hasil=r;renderCards();printCards(r.siswa,true,a5)}catch(e){toast(e.message)}
+    const k=d.kelas.find(x=>x.KelasID===kid),go=(list,pw)=>act==='print'?printCards(list,pw,a5):saveCards(list,pw,a5,'pdf','kartu_'+kxName(k.NamaKelas));
+    if(mode==='kosong'){const list=d.siswa.filter(x=>x.KelasID===kid&&x.Status!=='NONAKTIF').sort((a,b)=>String(a.NamaSiswa).localeCompare(String(b.NamaSiswa))).map(x=>({nama:x.NamaSiswa,nisn:x.NISN,kelas:k.NamaKelas,username:x.Username,password:''}));if(!list.length){toast('Tidak ada siswa aktif di kelas ini.');return}go(list,false);return}
+    if(!await confirmBox('Buat password baru',`Password <b>${cnt(kid)} siswa aktif</b> di kelas <b>${esc(k.NamaKelas)}</b> akan diganti dengan password acak baru. Password lama tidak berlaku lagi.`,'Ganti password & lanjutkan',true))return;
+    try{toast('Membuat password baru...');const r=await call('apiResetPasswordKelas',state.token,kid);state.kartu.hasil=r;renderCards();go(r.siswa,true)}catch(e){toast(e.message)}
   };
+  $('kGo').onclick=()=>perKelas('print');$('kPdf').onclick=()=>perKelas('pdf');
 }
-/** a5=true: kartu besar untuk kertas A5 (QR besar + petunjuk login). */
 function cardHtml(x,a5){
   const S=state.sekolah,url=loginUrl(),qr=qrHtml(url);
-  const head=`<div class="k-head">${S.logo?`<img class="k-logo" src="${esc(driveUrl(S.logo))}" alt="">`:'<div class="k-logo k-mark">CBT</div>'}<div><div class="k-title">KARTU PESERTA CBT TKA SD</div><div class="k-school">${esc(S.namaSekolah||'Nama Sekolah')}</div>${S.tahunAjaran?`<div class="k-year">Tahun ajaran ${esc(S.tahunAjaran)}</div>`:''}</div></div>`;
+  const head=`<div class="k-head">${S.logo?`<img class="k-logo" src="${esc(driveUrl(S.logo))}" alt="">`:'<div class="k-logo k-mark">CBT</div>'}<div><div class="k-title">KARTU PESERTA CBT TKA SD</div><div class="k-school">${esc(S.namaSekolah||'Nama Sekolah')}</div>${S.tahunAjaran?`<div class="k-year">Tahun Ajaran ${esc(S.tahunAjaran)}</div>`:''}</div></div>`;
   const tab=`<table class="k-tab"><tr><td>Nama</td><td><b>${esc(x.nama)}</b></td></tr><tr><td>NISN</td><td>${esc(x.nisn||'-')}</td></tr><tr><td>Kelas</td><td>${esc(x.kelas||'-')}</td></tr><tr><td>Username</td><td class="k-mono">${esc(x.username)}</td></tr><tr><td>Password</td><td class="k-mono">${x.password?esc(x.password):'<span class="k-blank"></span>'}</td></tr></table>`;
   if(a5)return `<div class="kartu k-a5">${head}${tab}
     <div class="k-qrbig"><div class="k-qrimg">${qr}</div><div class="k-qrcap">Scan QR code ini untuk membuka aplikasi</div></div>
@@ -799,6 +801,117 @@ function printCards(list,withPw,a5){
   ps.textContent=a5?'@media print{@page{size:A5 portrait;margin:0}}':'@media print{@page{size:A4 portrait;margin:10mm}}';
   const imgs=[...pa.querySelectorAll('img')];
   Promise.all(imgs.map(i=>i.complete?1:new Promise(r=>{i.onload=i.onerror=r;setTimeout(r,2500)}))).then(()=>window.print());
+}
+/* ---------- Simpan kartu sebagai PDF / JPEG (digambar di canvas, tanpa pustaka tambahan) ---------- */
+const KX={s:200/25.4,ff:'Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sans-serif',mono:'ui-monospace,SFMono-Regular,Menlo,Consolas,"Courier New",monospace',ink:'#111',line:'#1f2b46',grey:'#444'};
+function kxCanvas(w,h){const c=document.createElement('canvas');c.width=Math.round(w*KX.s);c.height=Math.round(h*KX.s);const g=c.getContext('2d');g.scale(c.width/w,c.height/h);g.fillStyle='#fff';g.fillRect(0,0,w,h);g.textBaseline='alphabetic';return [c,g]}
+function kxRR(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.arcTo(x+w,y,x+w,y+h,r);g.arcTo(x+w,y+h,x,y+h,r);g.arcTo(x,y+h,x,y,r);g.arcTo(x,y,x+w,y,r);g.closePath()}
+/** Tulis teks; ukuran mengecil bila terlalu panjang, lalu dipotong dengan "…". y = baseline. */
+function kxText(g,t,x,y,o){
+  t=String(t??'');let sz=o.size;const fam=o.family||KX.ff,wt=o.weight||400,min=o.min||sz*.7;
+  const set=()=>g.font=`${wt} ${sz}px ${fam}`;set();
+  if(o.maxW){while(g.measureText(t).width>o.maxW&&sz>min){sz-=.1;set()}if(g.measureText(t).width>o.maxW){while(t.length>1&&g.measureText(t+'…').width>o.maxW)t=t.slice(0,-1);t+='…'}}
+  g.fillStyle=o.color||KX.ink;g.textAlign=o.align||'left';g.fillText(t,x,y);g.textAlign='left';
+}
+function kxLine(g,x1,y1,x2,y2,w,color,dash){g.save();g.strokeStyle=color;g.lineWidth=w;if(dash)g.setLineDash(dash);g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke();g.restore()}
+function kxImg(src){return new Promise(res=>{if(!src)return res(null);const i=new Image();let done=false;const fin=v=>{if(!done){done=true;res(v)}};i.crossOrigin='anonymous';
+  i.onload=()=>{try{const t=document.createElement('canvas');t.width=t.height=1;const tg=t.getContext('2d');tg.drawImage(i,0,0,1,1);tg.getImageData(0,0,1,1);fin(i)}catch(e){fin(null)}};
+  i.onerror=()=>fin(null);setTimeout(()=>fin(null),6000);i.src=src})}
+async function kxAssets(){
+  const url=loginUrl(),S=state.sekolah,a={url,logo:null,qr:null};
+  try{if(window.qrcode){const q=qrcode(0,'M');q.addData(url);q.make();const n=q.getModuleCount();a.qr={n,dark:(r,c)=>q.isDark(r,c)}}}catch(e){}
+  if(!a.qr){const im=await kxImg('https://api.qrserver.com/v1/create-qr-code/?size=600x600&margin=0&data='+encodeURIComponent(url));if(im)a.qr={img:im}}
+  if(S.logo)a.logo=await kxImg(driveUrl(S.logo));
+  return a;
+}
+function kxQR(g,x,y,size,qr){
+  if(!qr){g.strokeStyle='#999';g.lineWidth=.3;g.strokeRect(x,y,size,size);kxText(g,'QR tidak tersedia',x+size/2,y+size/2,{size:size/10,align:'center',color:'#777'});return}
+  if(qr.img){g.drawImage(qr.img,x,y,size,size);return}
+  const m=size/qr.n;g.fillStyle='#000';
+  for(let r=0;r<qr.n;r++)for(let c=0;c<qr.n;c++)if(qr.dark(r,c))g.fillRect(x+c*m,y+r*m,m+.03,m+.03);
+}
+/** Kop kartu: logo kiri, tulisan di tengah kartu. Mengembalikan tinggi kop. */
+function kxHead(g,x,y,w,L,f,logo){
+  const S=state.sekolah;
+  if(logo){const r=Math.min(L/logo.width,L/logo.height),lw=logo.width*r,lh=logo.height*r;g.drawImage(logo,x+(L-lw)/2,y+(L-lh)/2,lw,lh)}
+  else{g.fillStyle='#2457d6';kxRR(g,x,y,L,L,L*.22);g.fill();kxText(g,'CBT',x+L/2,y+L/2+f[0]*.36,{size:f[0]*1.05,weight:900,color:'#fff',align:'center'})}
+  const lines=[['KARTU PESERTA CBT TKA SD',f[0],900],[S.namaSekolah||'Nama Sekolah',f[1],700]];
+  if(S.tahunAjaran)lines.push(['Tahun Ajaran '+S.tahunAjaran,f[2],800]);
+  const lh=lines.map(l=>l[1]*1.3),th=lh.reduce((a,b)=>a+b,0),H=Math.max(L,th),cx=x+w/2,mw=w-2*(L+1.5);
+  let yy=y+(H-th)/2;lines.forEach((l,i)=>{yy+=lh[i];kxText(g,l[0],cx,yy-l[1]*.3,{size:l[1],weight:l[2],align:'center',maxW:mw,color:i===2?'#222':KX.ink})});
+  return H;
+}
+function kxRows(g,x,y,w,x0,lab,rh,f,fm){
+  const rows=[['Nama',x0.nama,700,0],['NISN',x0.nisn||'-',400,0],['Kelas',x0.kelas||'-',400,0],['Username',x0.username,700,1],['Password',x0.password,700,1]];
+  rows.forEach((r,i)=>{const b=y+i*rh+rh*.68;kxText(g,r[0],x,b,{size:f,color:KX.grey});kxText(g,':',x+lab-1.6,b,{size:f,color:KX.grey});
+    if(r[0]==='Password'&&!r[1]){kxLine(g,x+lab,b+.4,x+lab+Math.min(42,w-lab-2),b+.4,.25,'#333',[.5,.5])}
+    else kxText(g,r[1],x+lab,b,{size:r[3]?fm:f,weight:r[2],family:r[3]?KX.mono:KX.ff,maxW:w-lab})});
+  return rows.length*rh;
+}
+/** Halaman A5 penuh dengan kartu besar di tengah (atas-bawah, kiri-kanan). */
+function kxDrawA5(x,a){
+  const W=124,P=8,IW=W-2*P,[cc,g]=kxCanvas(W,205);const px=.2646;let y=7;
+  y+=kxHead(g,P,y,IW,14.8,[13*px,17*px,12*px],a.logo)+2.6;
+  kxLine(g,P,y,W-P,y,.53,KX.line);y+=2.4;
+  y+=kxRows(g,P,y,IW,x,25.4,7.6,14*px,18*px)+3;
+  const Q=46,qx=(W-Q)/2;g.strokeStyle='#c9d3e6';g.lineWidth=.26;kxRR(g,qx,y,Q,Q,2.6);g.stroke();kxQR(g,qx+2.5,y+2.5,Q-5,a.qr);y+=Q+5;
+  kxText(g,'Scan QR code ini untuk membuka aplikasi',W/2,y,{size:13*px,weight:700,align:'center'});y+=3;
+  const steps=['1.  Scan QR code di atas atau buka alamat di bawah.','2.  Pilih "Masuk sebagai: Siswa".','3.  Masukkan username dan password di kartu ini.','4.  Masukkan token ujian yang dibacakan pengawas.'],sl=12*px*1.6,sh=steps.length*sl+4.4;
+  g.fillStyle='#f3f6fc';kxRR(g,P,y,IW,sh,2.4);g.fill();steps.forEach((s,i)=>kxText(g,s,P+3.4,y+2.2+i*sl+sl*.7,{size:12*px,maxW:IW-6}));y+=sh+2.6;
+  kxLine(g,P,y,W-P,y,.26,'#999',[1,.8]);y+=4.2;
+  kxText(g,a.url,W/2,y,{size:11*px,color:KX.grey,align:'center',maxW:IW,min:7*px});y+=7;
+  const H=y,[c,pg]=kxCanvas(148,210),ox=(148-W)/2,oy=(210-H)/2;
+  pg.drawImage(cc,0,0,cc.width,Math.round(H*KX.s),ox,oy,W,H);
+  pg.strokeStyle=KX.line;pg.lineWidth=.53;kxRR(pg,ox,oy,W,H,3.7);pg.stroke();
+  return c;
+}
+/** Kartu kecil untuk lembar A4 (8 kartu per halaman). */
+function kxDrawSmall(x,a,W=92.5,H=64){
+  const [c,g]=kxCanvas(W,H),P=3.2,IW=W-2*P,px=.2646;let y=2.6;
+  y+=kxHead(g,P,y,IW,10,[11*px,12.5*px,10*px],a.logo)+1.8;kxLine(g,P,y,W-P,y,.4,KX.line);y+=1.2;
+  const Q=21,rh=6.2;kxRows(g,P,y,IW-Q-2,x,18,rh,11.5*px,13*px);
+  const qy=y+(rh*5-Q)/2-1.2;kxQR(g,W-P-Q,qy,Q,a.qr);kxText(g,'Scan untuk login',W-P-Q/2,qy+Q+2.2,{size:7.5*px,color:KX.grey,align:'center'});
+  y+=rh*5+1.6;kxLine(g,P,y,W-P,y,.26,'#999',[1,.8]);kxText(g,'Masuk di: '+a.url,P,y+3.6,{size:9*px,color:KX.grey,maxW:IW,min:6*px});
+  g.strokeStyle=KX.line;g.lineWidth=.4;kxRR(g,.2,.2,W-.4,H-.4,2.6);g.stroke();
+  return c;
+}
+function kxJpegBytes(c){const b=atob(c.toDataURL('image/jpeg',.92).split(',')[1]),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
+/** PDF sederhana: tiap halaman berisi gambar JPEG. pages=[{w,h,imgs:[{c,x,y,w,h}]}] (satuan mm). */
+function kxPdf(pages){
+  const enc=new TextEncoder(),parts=[],off=[];let len=0;const push=d=>{const b=typeof d==='string'?enc.encode(d):d;parts.push(b);len+=b.length};
+  const pt=v=>(v*72/25.4).toFixed(2);let n=3;pages.forEach(p=>{p.id=n++;p.cid=n++;p.imgs.forEach(im=>im.id=n++)});
+  const obj=(id,...ch)=>{off[id]=len;push(id+' 0 obj\n');ch.forEach(push);push('\nendobj\n')};
+  push('%PDF-1.4\n%ÿÿ\n');
+  obj(1,'<</Type/Catalog/Pages 2 0 R>>');
+  obj(2,`<</Type/Pages/Kids[${pages.map(p=>p.id+' 0 R').join(' ')}]/Count ${pages.length}>>`);
+  pages.forEach(p=>{
+    obj(p.id,`<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${pt(p.w)} ${pt(p.h)}]/Resources<</XObject<<${p.imgs.map(im=>`/I${im.id} ${im.id} 0 R`).join('')}>>>>/Contents ${p.cid} 0 R>>`);
+    const cs=p.imgs.map(im=>`q ${pt(im.w)} 0 0 ${pt(im.h)} ${pt(im.x)} ${pt(p.h-im.y-im.h)} cm /I${im.id} Do Q`).join('\n');
+    obj(p.cid,`<</Length ${enc.encode(cs).length}>>stream\n${cs}\nendstream`);
+    p.imgs.forEach(im=>{const b=kxJpegBytes(im.c);obj(im.id,`<</Type/XObject/Subtype/Image/Width ${im.c.width}/Height ${im.c.height}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${b.length}>>stream\n`,b,'\nendstream')});
+  });
+  const x=len;push(`xref\n0 ${n}\n0000000000 65535 f \n`);for(let i=1;i<n;i++)push(String(off[i]).padStart(10,'0')+' 00000 n \n');
+  push(`trailer\n<</Size ${n}/Root 1 0 R>>\nstartxref\n${x}\n%%EOF`);
+  return new Blob(parts,{type:'application/pdf'});
+}
+function kxSave(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}
+const kxName=s=>String(s||'kartu').replace(/[^\w-]+/g,'_');
+/** fmt: 'pdf' | 'jpeg'. a5=true: 1 kartu per halaman A5; false: 8 kartu per halaman A4. */
+async function saveCards(list,withPw,a5,fmt,name){
+  if(!list||!list.length){toast('Tidak ada data kartu.');return}
+  toast(fmt==='pdf'?'Menyiapkan PDF...':'Menyiapkan JPEG...');
+  try{
+    const a=await kxAssets();if(!a.qr)toast('QR code gagal dibuat. Periksa koneksi internet.');
+    const L=list.map(x=>withPw?x:{...x,password:''});
+    if(fmt==='jpeg'){
+      for(const x of L){const c=kxDrawA5(x,a);await new Promise(r=>c.toBlob(b=>{kxSave(b,'kartu_'+kxName(x.username||x.nama)+'.jpg');r()},'image/jpeg',.92));if(L.length>1)await new Promise(r=>setTimeout(r,400))}
+      toast('JPEG tersimpan.');return;
+    }
+    let pages;
+    if(a5)pages=L.map(x=>({w:148,h:210,imgs:[{c:kxDrawA5(x,a),x:0,y:0,w:148,h:210}]}));
+    else{pages=[];for(let i=0;i<L.length;i+=8)pages.push({w:210,h:297,imgs:L.slice(i,i+8).map((x,j)=>({c:kxDrawSmall(x,a),x:10+(j%2)*97.5,y:10+Math.floor(j/2)*69,w:92.5,h:64}))})}
+    kxSave(kxPdf(pages),(name||'kartu_peserta')+'.pdf');toast('PDF tersimpan.');
+  }catch(e){toast('Gagal menyimpan: '+e.message)}
 }
 function downloadKartuXlsx(){const h=state.kartu&&state.kartu.hasil;if(!h)return;downloadTable('akun_siswa_'+String(h.kelas).replace(/[^\w-]+/g,'_'),[['Nama','NISN','Kelas','Username','Password'],...h.siswa.map(x=>[x.nama,x.nisn,x.kelas,x.username,x.password])])}
 
