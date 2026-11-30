@@ -173,7 +173,7 @@ function confirmBox(title,html,okText='Ya, lanjutkan',danger){
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();try{const r=await call('apiLogin',$('username').value,$('password').value,$('loginRole').value);state.token=r.token;state.profile=r.profile;saveSess();if(r.profile.role==='SISWA'){await loadStudent();}else{ $('adminName').textContent=r.profile.nama;$('adminAvatar').textContent=(r.profile.nama||'A').charAt(0).toUpperCase();show('adminView');await adminPage('dashboard');}}catch(err){toast(err.message)}});
 $('adminLogout').onclick=logout;$('studentLogout').onclick=logout;
 $('studentPw').onclick=()=>openModal('Ganti password',`<form id="spwForm" class="form-grid one-col"><div><label>Password lama</label><input type="password" name="lama" required autocomplete="current-password"></div><div><label>Password baru (min. 6 karakter)</label><input type="password" name="baru" required minlength="6" autocomplete="new-password"></div><div><label>Ulangi password baru</label><input type="password" name="baru2" required minlength="6" autocomplete="new-password"></div><div class="form-actions"><button class="btn primary">Simpan password</button></div></form>`);
-async function logout(){try{await call('apiLogout',state.token)}catch(e){}clearSess();camStop();state.token=null;state.profile=null;state.exam=null;state.dash=null;state.hasil=null;state.adminData=null;state.list={};state.edit={};state.importPrev=null;state.importRes=null;state.hasilFilter={jadwalId:'',kelasId:''};state.qImportPrev=null;state.qImportRes=null;state.pkg=null;state.kartu=null;closeModal();clearInterval(state.timer);clearInterval(state.dashTimer);guardStop();show('loginView');$('loginForm').reset()}
+async function logout(){try{await call('apiLogout',state.token)}catch(e){}clearSess();camStop();state.token=null;state.profile=null;state.exam=null;state.dash=null;state.hasil=null;state.adminData=null;state.list={};SEL.soal.clear();state.edit={};state.importPrev=null;state.importRes=null;state.hasilFilter={jadwalId:'',kelasId:''};state.qImportPrev=null;state.qImportRes=null;state.pkg=null;state.kartu=null;closeModal();clearInterval(state.timer);clearInterval(state.dashTimer);guardStop();show('loginView');$('loginForm').reset()}
 $('adminNav').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b)adminPage(b.dataset.page)});
 
 /* ---------- Navigasi admin ---------- */
@@ -246,6 +246,18 @@ function pageHead(title,desc,button=''){return `<div class="page-head"><div><h3>
 
 /* ---------- Daftar dengan pencarian & halaman ---------- */
 const LISTS={};
+const SEL={soal:new Set()};   // pilihan massal (kotak centang) per daftar
+function listFiltered(key){const D=LISTS[key],L=state.list[key],q=L.q.trim().toLowerCase();return q?D.items.filter(it=>D.textFn(it).toLowerCase().includes(q)):D.items}
+function bulkBarHtml(key){
+  const n=SEL[key].size,dis=n?'':' disabled',a=`data-act="bulk" data-k="${key}"`;
+  return `<div class="bulk-bar" id="bulk_${key}"><span class="bulk-count"><b>${n}</b> dipilih</span><button type="button" class="btn light mini" ${a} data-b="selall">Pilih semua hasil (${listFiltered(key).length})</button><button type="button" class="btn light mini" ${a} data-b="clear"${dis}>Kosongkan</button><button type="button" class="btn light mini" ${a} data-b="on"${dis}>Aktifkan terpilih</button><button type="button" class="btn light mini" ${a} data-b="off"${dis}>Nonaktifkan terpilih</button><button type="button" class="btn danger mini" ${a} data-b="del"${dis}>Hapus terpilih</button></div>`;
+}
+function updateBulk(key){
+  const bar=$('bulk_'+key),bb=$('lb_'+key);if(!bar||!bb)return;
+  bar.outerHTML=bulkBarHtml(key);
+  const boxes=[...bb.querySelectorAll('input[data-sel]')],all=bb.querySelector('input[data-selall]');
+  if(all){all.checked=boxes.length>0&&boxes.every(x=>x.checked);all.indeterminate=!all.checked&&boxes.some(x=>x.checked)}
+}
 function listPanel(key,title,headers,items,textFn,rowFn){
   LISTS[key]={title,headers,items,textFn,rowFn};
   const L=state.list[key]=state.list[key]||{q:'',p:1};
@@ -257,7 +269,8 @@ function paintList(key){
   const per=25,pages=Math.max(1,Math.ceil(f.length/per));if(L.p>pages)L.p=pages;if(L.p<1)L.p=1;
   tt.textContent=D.title+' ('+f.length+(q?' dari '+D.items.length:'')+')';
   const pager=pages>1?`<div class="pager"><button class="btn light small-btn" data-lk="${key}" data-go="${L.p-1}" ${L.p<=1?'disabled':''}>‹ Sebelumnya</button><span class="muted tiny">Halaman ${L.p} dari ${pages}</span><button class="btn light small-btn" data-lk="${key}" data-go="${L.p+1}" ${L.p>=pages?'disabled':''}>Berikutnya ›</button></div>`:'';
-  bb.innerHTML=table(D.headers,f.slice((L.p-1)*per,L.p*per).map(D.rowFn))+pager;math(bb);
+  bb.innerHTML=(SEL[key]?bulkBarHtml(key):'')+table(D.headers,f.slice((L.p-1)*per,L.p*per).map(D.rowFn))+pager;math(bb);
+  if(SEL[key])updateBulk(key);
 }
 function actBtns(t,id,status,extra=''){
   const off=String(status)==='NONAKTIF',a=`data-t="${t}" data-id="${esc(id)}"`;
@@ -274,6 +287,11 @@ const TBL={
 function formTitle(t,label){return state.edit[t]?`Edit ${label}`:`Tambah ${label}`}
 function cancelBtn(t){return state.edit[t]?`<button type="button" class="btn light" data-act="cancel" data-t="${t}">Batal edit</button>`:''}
 
+$('adminContent').addEventListener('change',e=>{
+  const t=e.target;if(!t.dataset)return;
+  if(t.dataset.sel){const k=t.dataset.sel;t.checked?SEL[k].add(t.value):SEL[k].delete(t.value);updateBulk(k)}
+  else if(t.dataset.selall){const k=t.dataset.selall,bb=$('lb_'+k);bb.querySelectorAll('input[data-sel]').forEach(x=>{x.checked=t.checked;t.checked?SEL[k].add(x.value):SEL[k].delete(x.value)});updateBulk(k)}
+});
 $('adminContent').addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.search;if(k){state.list[k].q=e.target.value;state.list[k].p=1;paintList(k)}});
 $('adminContent').addEventListener('click',async e=>{
   const b=e.target.closest('[data-act],[data-go]');if(!b||b.disabled)return;
@@ -293,6 +311,20 @@ $('adminContent').addEventListener('click',async e=>{
       await call('apiDeleteData',state.token,t,id);
       if(state.edit[t]&&String(state.edit[t][T.id])===id)state.edit[t]=null;
       toast('Data dihapus');await adminPage(T.page,true);
+    }
+    else if(act==='bulk'){
+      const k=b.dataset.k,bk=b.dataset.b,S=SEL[k];
+      if(bk==='selall'){listFiltered(k).forEach(it=>S.add(String(it.SoalID)));paintList(k);return}
+      if(bk==='clear'){S.clear();paintList(k);return}
+      const ids=[...S];if(!ids.length)return;
+      const label={del:'Hapus permanen',off:'Nonaktifkan',on:'Aktifkan'}[bk];
+      const msg=bk==='del'?`Hapus permanen <b>${ids.length}</b> soal terpilih beserta opsi jawabannya? Soal yang sudah dipakai ujian siswa tidak dihapus, tetapi dinonaktifkan. Tindakan ini tidak dapat dibatalkan.`:`${label} <b>${ids.length}</b> soal terpilih?`;
+      if(!await confirmBox(label+' soal',msg,label,bk!=='on'))return;
+      const tot={hapus:0,nonaktif:0,diubah:0};
+      for(let i=0;i<ids.length;i+=200){const r=await call('apiBulkSoal',state.token,bk==='del'?'hapus':bk==='off'?'nonaktif':'aktif',ids.slice(i,i+200));tot.hapus+=r.hapus||0;tot.nonaktif+=r.nonaktif||0;tot.diubah+=r.diubah||0}
+      S.clear();
+      toast(bk==='del'?`Dihapus ${tot.hapus} soal`+(tot.nonaktif?`, ${tot.nonaktif} dinonaktifkan karena sudah dipakai ujian`:''):`${tot.diubah} soal ${bk==='on'?'diaktifkan':'dinonaktifkan'}`);
+      await adminPage('questions',true);
     }
     else if(act==='resetpw'){
       const rec=state.adminData.siswa.find(r=>r.SiswaID===id);
@@ -415,8 +447,8 @@ function renderQuestions(){
     <div class="wide"><label>Pratinjau tampilan siswa</label><div id="qPreview" class="q-preview"></div></div>
     <div class="form-actions"><button class="btn primary">${ed?'Simpan perubahan':'Simpan soal'}</button>${cancelBtn('soal')}</div></form></div>`
   +questionImportPanel()
-  +listPanel('soal','Daftar soal',['Mapel','Tipe','Materi','Pertanyaan','Status','Aksi'],d.soal,q=>[q.MataPelajaran,q.TipeSoal,q.Materi,q.Pertanyaan,stName(q.StimulusID)].join(' '),
-    q=>{const t=String(q.Pertanyaan||'');return [esc(q.MataPelajaran),esc(q.TipeSoal||'PG'),esc(q.Materi),(q.StimulusID?`<span class="pill info">📖 ${esc(stName(q.StimulusID)||'bacaan')}</span><br>`:'')+esc(t.length>110?t.slice(0,110)+'…':t),pillStatus(q.Status),actBtns('soal',q.SoalID,q.Status)]});
+  +listPanel('soal','Daftar soal',['<input type="checkbox" data-selall="soal" title="Pilih semua di halaman ini">','Mapel','Tipe','Materi','Pertanyaan','Status','Aksi'],d.soal,q=>[q.MataPelajaran,q.TipeSoal,q.Materi,q.Pertanyaan,stName(q.StimulusID)].join(' '),
+    q=>{const t=String(q.Pertanyaan||'');return [`<input type="checkbox" data-sel="soal" value="${esc(q.SoalID)}"${SEL.soal.has(String(q.SoalID))?' checked':''}>`,esc(q.MataPelajaran),esc(q.TipeSoal||'PG'),esc(q.Materi),(q.StimulusID?`<span class="pill info">📖 ${esc(stName(q.StimulusID)||'bacaan')}</span><br>`:'')+esc(t.length>110?t.slice(0,110)+'…':t),pillStatus(q.Status),actBtns('soal',q.SoalID,q.Status)]});
   paintList('soal');
   const F=$('questionForm'),E=F.elements;
   const fillStim=()=>{const m=E.mapel.value,cur=E.stimulusId.value||v.StimulusID||'';E.stimulusId.innerHTML=opt('','- tanpa bacaan -',!cur)+d.stimulus.filter(s=>s.MataPelajaran===m&&(s.Status!=='NONAKTIF'||s.StimulusID===cur)).map(s=>opt(s.StimulusID,s.Judul,s.StimulusID===cur)).join('')};
