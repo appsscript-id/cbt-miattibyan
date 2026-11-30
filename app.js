@@ -169,6 +169,25 @@ function confirmBox(title,html,okText='Ya, lanjutkan',danger){
   });
 }
 
+/* ---------- Dialog dalam halaman: pengganti alert() & prompt() bawaan browser ---------- */
+function alertBox(title,html,okText='OK'){
+  return new Promise(res=>{
+    openModal(title,`<div class="confirm-body">${html}</div><div class="form-actions confirm-actions"><button type="button" class="btn primary" data-cf="1">${esc(okText)}</button></div>`);
+    state.confirmRes=()=>{state.confirmRes=null;closeModal();res()};
+  });
+}
+function promptBox(title,html,placeholder='',okText='OK'){
+  return new Promise(res=>{
+    openModal(title,`<form id="pbForm" class="confirm-body"><div>${html}</div><input id="pbInput" type="text" autocomplete="off" placeholder="${esc(placeholder)}" style="width:100%;margin-top:10px"><div class="form-actions confirm-actions" style="margin-top:14px"><button type="button" class="btn light" data-cf="0">Batal</button><button type="submit" class="btn primary">${esc(okText)}</button></div></form>`);
+    state.confirmRes=()=>{state.confirmRes=null;closeModal();res(null)};
+    const f=$('pbForm'),i=$('pbInput');
+    f.addEventListener('submit',e=>{e.preventDefault();const v=i.value;state.confirmRes=null;closeModal();res(v)});
+    setTimeout(()=>{try{i.focus()}catch(e){}},50);
+  });
+}
+
+/* Pengaman: dialog bawaan browser apa pun dialihkan ke toast */
+window.alert=m=>{try{toast(String(m))}catch(e){}};
 /* ---------- Login / logout ---------- */
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();try{const r=await call('apiLogin',$('username').value,$('password').value,$('loginRole').value);state.token=r.token;state.profile=r.profile;saveSess();if(r.profile.role==='SISWA'){await loadStudent();}else{ $('adminName').textContent=r.profile.nama;$('adminAvatar').textContent=(r.profile.nama||'A').charAt(0).toUpperCase();show('adminView');await adminPage('dashboard');}}catch(err){toast(err.message)}});
 $('adminLogout').onclick=logout;$('studentLogout').onclick=logout;
@@ -334,10 +353,10 @@ $('adminContent').addEventListener('click',async e=>{
     }
     else if(act==='resetpw'){
       const rec=state.adminData.siswa.find(r=>r.SiswaID===id);
-      const pw=prompt(`Password baru untuk ${rec.NamaSiswa} (${rec.Username}).\nKosongkan untuk dibuat acak (6 karakter). Minimal 6 karakter.`);
+      const pw=await promptBox('Reset password',`Password baru untuk <b>${esc(rec.NamaSiswa)}</b> (${esc(rec.Username)}).<br>Kosongkan untuk dibuat acak (6 karakter). Minimal 6 karakter.`,'Kosongkan = acak','Reset password');
       if(pw===null)return;
       const r=await call('apiResetStudentPassword',state.token,id,pw);
-      alert(`Password baru berhasil dibuat.\n\nNama: ${r.nama}\nUsername: ${r.username}\nPassword: ${r.password}\n\nCatat sekarang, password tidak dapat dilihat lagi.`);
+      await alertBox('Password baru berhasil dibuat',`<p>Nama: <b>${esc(r.nama)}</b></p><p>Username: <b>${esc(r.username)}</b></p><p>Password: <b style="font-size:18px;letter-spacing:1px;user-select:all">${esc(r.password)}</b></p><p class="muted">Catat sekarang, password tidak dapat dilihat lagi.</p>`);
     }
     else if(act==='dlakun'){downloadAkun()}
     else if(act==='detail'){await detailHasil(id)}
@@ -428,9 +447,9 @@ const MAPEL_DASAR=['Bahasa Indonesia','Matematika'],KODE=['A','B','C','D','E','F
 /** Daftar mapel: bawaan + semua mapel yang sudah ada di soal/paket/bacaan (mis. Fikih setelah diimpor). */
 function mapelList(){const d=state.adminData||{},s=new Set(MAPEL_DASAR);['soal','paket','stimulus'].forEach(k=>(d[k]||[]).forEach(x=>{const m=String(x.MataPelajaran||'').trim();if(m)s.add(m)}));return [...s]}
 function mapelOpts(sel){return mapelList().map(m=>opt(m,m,m===sel)).join('')+opt(MAPEL_BARU,'+ Mapel baru...',false)}
-document.addEventListener('change',e=>{
+document.addEventListener('change',async e=>{
   const s=e.target;if(!s||s.tagName!=='SELECT'||s.value!==MAPEL_BARU)return;
-  let n=(prompt('Nama mata pelajaran baru (contoh: Fikih)')||'').replace(/\s+/g,' ').trim();
+  let n=(await promptBox('Mata pelajaran baru','Nama mata pelajaran baru (contoh: Fikih)','Nama mata pelajaran','Tambah')||'').replace(/\s+/g,' ').trim();
   n=n.split(' ').map(w=>w.charAt(0).toUpperCase()+w.slice(1)).join(' ').slice(0,60);
   if(!n){const f=[...s.options].find(o=>o.value!==MAPEL_BARU);s.value=f?f.value:'';return}
   let o=[...s.options].find(x=>x.value===n);if(!o){o=new Option(n,n);s.add(o,s.options[s.options.length-1])}
