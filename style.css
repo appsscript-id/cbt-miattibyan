@@ -207,3 +207,9 @@
   .a5-page{width:148mm;height:209mm;display:flex;align-items:center;justify-content:center;overflow:hidden;break-after:page;page-break-after:always}
   .a5-page:last-child{break-after:auto;page-break-after:auto}
 }
+/* kop kartu di tengah, tahun ajaran tebal */
+.k-head>div:last-child{flex:1;min-width:0;text-align:center}
+.k-head::after{content:"";flex:none;width:38px}
+.k-a5 .k-head::after{width:56px}
+.k-year{font-weight:800;color:#222}
+.form-actions{flex-wrap:wrap}
