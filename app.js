@@ -175,11 +175,17 @@ $('adminLogout').onclick=logout;$('studentLogout').onclick=logout;
 $('studentPw').onclick=()=>openModal('Ganti password',`<form id="spwForm" class="form-grid one-col"><div><label>Password lama</label><input type="password" name="lama" required autocomplete="current-password"></div><div><label>Password baru (min. 6 karakter)</label><input type="password" name="baru" required minlength="6" autocomplete="new-password"></div><div><label>Ulangi password baru</label><input type="password" name="baru2" required minlength="6" autocomplete="new-password"></div><div class="form-actions"><button class="btn primary">Simpan password</button></div></form>`);
 async function logout(){try{await call('apiLogout',state.token)}catch(e){}clearSess();camStop();state.token=null;state.profile=null;state.exam=null;state.dash=null;state.hasil=null;state.adminData=null;state.list={};SEL.soal.clear();state.edit={};state.importPrev=null;state.importRes=null;state.hasilFilter={jadwalId:'',kelasId:''};state.qImportPrev=null;state.qImportRes=null;state.pkg=null;state.kartu=null;closeModal();clearInterval(state.timer);clearInterval(state.dashTimer);guardStop();show('loginView');$('loginForm').reset()}
 $('adminNav').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b)adminPage(b.dataset.page)});
+/* ---------- Navigasi HP: menu bawah + panel semua menu ---------- */
+function sheetMenu(open){const m=$('menuSheet');if(!m)return;m.classList.toggle('open',open);document.body.classList.toggle('no-scroll',open);if(open){$('sheetName').textContent=$('adminName').textContent;$('sheetAvatar').textContent=$('adminAvatar').textContent}}
+$('bottomNav').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b)adminPage(b.dataset.page);else if(e.target.closest('#moreBtn'))sheetMenu(!$('menuSheet').classList.contains('open'))});
+$('menuSheet').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b){adminPage(b.dataset.page);return}if(e.target.closest('[data-close]'))sheetMenu(false)});
+$('sheetLogout').onclick=()=>{sheetMenu(false);$('adminLogout').click()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')sheetMenu(false)});
 
 /* ---------- Navigasi admin ---------- */
 async function adminPage(page,force){
   try{localStorage.setItem(SK_PAGE,page)}catch(e){}
-  document.querySelectorAll('.nav-item').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
+  document.querySelectorAll('#adminView [data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));$('moreBtn').classList.toggle('active',!['dashboard','students','schedules','results'].includes(page));sheetMenu(false);window.scrollTo(0,0);
   const names={dashboard:'Dashboard',students:'Data Siswa',classes:'Data Kelas',questions:'Bank Soal',stimulus:'Teks Bacaan',packages:'Paket Ujian',schedules:'Jadwal Ujian',results:'Hasil Ujian',cards:'Kartu Peserta',settings:'Pengaturan',account:'Akun Admin'};
   $('pageTitle').textContent=names[page]||'Dashboard';
   try{
@@ -726,62 +732,64 @@ function qrHtml(text){
   return QR_CACHE[text]=h;
 }
 function renderCards(){
-  const d=state.adminData,K=state.kartu||{},S1=state.kartu1||{},kelas=d.kelas.filter(k=>k.Status!=='NONAKTIF');
-  const cnt=id=>d.siswa.filter(x=>x.KelasID===id&&x.Status!=='NONAKTIF').length;
+  const d=state.adminData,K=state.kartu||{},kelas=d.kelas.filter(k=>k.Status!=='NONAKTIF');
+  const aktif=d.siswa.filter(x=>x.Status!=='NONAKTIF');
+  const cnt=id=>aktif.filter(x=>x.KelasID===id).length;
   const kelasName=id=>(d.kelas.find(k=>k.KelasID===id)||{}).NamaKelas||'-';
-  const siswaAktif=d.siswa.filter(x=>x.Status!=='NONAKTIF');
-  const res=K.hasil?`<div class="info-box"><b>Password baru untuk ${esc(K.hasil.kelas)} (${K.hasil.siswa.length} siswa) sudah dibuat.</b> Password lama tidak berlaku lagi. Cetak atau unduh sekarang — password tidak dapat dilihat lagi setelah halaman ditutup.<div class="form-actions"><button type="button" class="btn primary small-btn" onclick="printCards(state.kartu.hasil.siswa,true,state.kartu.a5)">🖨 Cetak kartu</button><button type="button" class="btn light small-btn" onclick="saveCards(state.kartu.hasil.siswa,true,state.kartu.a5,'pdf','kartu_'+kxName(state.kartu.hasil.kelas))">⬇ Simpan PDF</button><button type="button" class="btn light small-btn" onclick="downloadKartuXlsx()">Unduh daftar akun (Excel)</button></div></div>`:'';
-  const res1=S1.hasil?`<div class="info-box"><b>Password baru untuk ${esc(S1.hasil.nama)} sudah dibuat.</b> Username: <b class="k-mono">${esc(S1.hasil.username)}</b> · Password: <b class="k-mono">${esc(S1.hasil.password)}</b><br>Password lama tidak berlaku lagi dan password ini tidak dapat dilihat lagi setelah halaman ditutup.<div class="form-actions"><button type="button" class="btn primary small-btn" onclick="printCards([state.kartu1.hasil],true,true)">🖨 Cetak ulang kartu A5</button><button type="button" class="btn light small-btn" onclick="saveCards([state.kartu1.hasil],true,true,'pdf','kartu_'+kxName(state.kartu1.hasil.username))">⬇ Simpan PDF</button><button type="button" class="btn light small-btn" onclick="saveCards([state.kartu1.hasil],true,true,'jpeg')">⬇ Simpan JPEG</button></div></div>`:'';
-  $('adminContent').innerHTML=pageHead('Kartu peserta','Cetak kartu login siswa berisi nama, kelas, username, password, dan QR code alamat aplikasi.')
-  +`<div class="panel form-panel"><h3>Alamat web di QR code</h3><div class="inline-field"><input id="kUrl" value="${esc(loginUrl())}" placeholder="${esc(defaultUrl())}"><button type="button" class="btn light" id="kUrlSave">Simpan</button></div><p class="tiny muted field-note">Alamat yang dibuka siswa saat memindai QR code. Kosongkan untuk memakai alamat aplikasi ini.</p></div>
-  <div class="panel form-panel"><h3>Cetak kartu satu siswa (kertas A5)</h3><p class="tiny muted field-note">Satu kartu besar di tengah kertas A5 (atas-bawah dan kiri-kanan), lengkap dengan QR code. Siswa cukup memindai QR untuk membuka aplikasi.</p>
-  <div class="form-grid"><div><label>Filter kelas</label><select id="k1Kelas">${opt('','Semua kelas',!S1.kelasId)}${kelas.map(k=>opt(k.KelasID,k.NamaKelas,k.KelasID===S1.kelasId)).join('')}</select></div>
-  <div><label>Cari siswa</label><input id="k1Cari" placeholder="Ketik nama / NISN / username"></div>
-  <div class="wide"><label>Siswa</label><select id="k1Siswa"></select></div>
-  <div><label>Password di kartu</label><select id="k1Mode">${opt('baru','Buat password baru (untuk dibagikan)',S1.mode!=='kosong')}${opt('kosong','Kosongkan (diisi tangan / sudah tahu)',S1.mode==='kosong')}</select></div></div>
-  <div class="form-actions"><button type="button" class="btn primary" id="k1Go">🖨 Cetak kartu A5</button><button type="button" class="btn light" id="k1Pdf">⬇ Simpan PDF</button><button type="button" class="btn light" id="k1Jpg">⬇ Simpan JPEG</button></div>${res1}
-  <div class="card-preview card-preview-a5" id="k1Prev"></div></div>
-  <div class="panel form-panel"><h3>Cetak kartu per kelas</h3><div class="form-grid"><div><label>Kelas</label><select id="kKelas">${kelas.map(k=>opt(k.KelasID,`${k.NamaKelas} (${cnt(k.KelasID)} siswa)`,k.KelasID===K.kelasId)).join('')}</select></div><div><label>Password di kartu</label><select id="kMode">${opt('baru','Buat password baru (untuk dibagikan)',K.mode!=='kosong')}${opt('kosong','Kosongkan (diisi tangan / sudah tahu)',K.mode==='kosong')}</select></div><div><label>Ukuran kertas</label><select id="kUkuran">${opt('A4','A4 — 8 kartu per halaman',!K.a5)}${opt('A5','A5 — 1 kartu besar per halaman',!!K.a5)}</select></div></div>
-  <p class="tiny muted field-note">Password tersimpan dalam bentuk terenkripsi sehingga tidak bisa ditampilkan ulang. Pilihan <b>Buat password baru</b> mengganti password semua siswa aktif di kelas tersebut.</p>
-  <div class="form-actions"><button type="button" class="btn primary" id="kGo">🖨 Cetak kartu</button><button type="button" class="btn light" id="kPdf">⬇ Simpan PDF</button></div>${res}
-  <div class="card-preview">${cardHtml({nama:'Nama Siswa',nisn:'0012345678',kelas:'VI-A',username:'contoh01',password:'Ab3xY9'})}</div></div>`;
-
-  $('kUrlSave').onclick=()=>{const v=$('kUrl').value.trim();if(v&&!/^https?:\/\//i.test(v)){toast('Alamat harus diawali http:// atau https://');return}try{v?localStorage.setItem('cbt_kartu_url',v):localStorage.removeItem('cbt_kartu_url')}catch(e){}toast('Alamat QR code disimpan.');renderCards()};
-  /* --- satu siswa (A5) --- */
   const toCard=s=>({nama:s.NamaSiswa,nisn:s.NISN,kelas:kelasName(s.KelasID),username:s.Username,password:''});
-  const pick=()=>siswaAktif.find(x=>x.SiswaID===$('k1Siswa').value);
-  const prev=()=>{const s=pick();$('k1Prev').innerHTML=cardHtml(s?toCard(s):{nama:'Nama Siswa',nisn:'0012345678',kelas:'VI-A',username:'contoh01',password:''},true)};
-  const fill=()=>{
-    const kid=$('k1Kelas').value,q=$('k1Cari').value.trim().toLowerCase(),cur=$('k1Siswa').value||S1.siswaId;
-    const list=siswaAktif.filter(x=>(!kid||x.KelasID===kid)&&(!q||[x.NamaSiswa,x.NISN,x.Username].join(' ').toLowerCase().includes(q)))
-      .sort((a,b)=>String(a.NamaSiswa).localeCompare(String(b.NamaSiswa)));
-    $('k1Siswa').innerHTML=list.length?list.map(x=>opt(x.SiswaID,`${x.NamaSiswa} — ${kelasName(x.KelasID)} (${x.Username})`,x.SiswaID===cur)).join(''):opt('','Tidak ada siswa yang cocok',true);
-    prev();
-  };
-  $('k1Kelas').onchange=fill;$('k1Cari').oninput=debounce(fill,250);$('k1Siswa').onchange=prev;
-  fill();
-  /* Siapkan data kartu (bila perlu buat password baru), lalu cetak / simpan */
-  const single=async act=>{
-    const s=pick();if(!s){toast('Pilih siswa terlebih dahulu.');return}
-    const mode=$('k1Mode').value;state.kartu1={kelasId:$('k1Kelas').value,siswaId:s.SiswaID,mode};
-    const c=toCard(s),go=pw=>act==='print'?printCards([c],pw,true):saveCards([c],pw,true,act,'kartu_'+kxName(c.username));
-    if(mode==='kosong'){go(false);return}
-    if(!await confirmBox('Buat password baru',`Password <b>${esc(s.NamaSiswa)}</b> (${esc(s.Username)}) akan diganti dengan password acak baru. Password lama tidak berlaku lagi.`,'Ganti password & lanjutkan',true))return;
-    try{toast('Membuat password baru...');const r=await call('apiResetStudentPassword',state.token,s.SiswaID,'');c.password=r.password;c.username=r.username;state.kartu1.hasil=c;renderCards();go(true)}catch(e){toast(e.message)}
-  };
-  $('k1Go').onclick=()=>single('print');$('k1Pdf').onclick=()=>single('pdf');$('k1Jpg').onclick=()=>single('jpeg');
+  const H=K.hasil,one=H&&H.siswa.length===1;
+  const res=H?`<div class="info-box"><b>Password baru untuk ${one?esc(H.siswa[0].nama):`${esc(H.kelas)} (${H.siswa.length} siswa)`} sudah dibuat.</b> Password lama tidak berlaku lagi. Cetak atau simpan sekarang — password tidak dapat dilihat lagi setelah halaman ditutup.${one?`<br>Username: <b class="k-mono">${esc(H.siswa[0].username)}</b> · Password: <b class="k-mono">${esc(H.siswa[0].password)}</b>`:''}
+    <div class="form-actions"><button type="button" class="btn primary small-btn" onclick="printCards(state.kartu.hasil.siswa,true,state.kartu.hasil.a5)">🖨 Cetak ulang</button><button type="button" class="btn light small-btn" onclick="saveCards(state.kartu.hasil.siswa,true,state.kartu.hasil.a5,'pdf',state.kartu.hasil.file)">⬇ Simpan PDF</button>${one?`<button type="button" class="btn light small-btn" onclick="saveCards(state.kartu.hasil.siswa,true,true,'jpeg')">⬇ Simpan JPEG</button>`:''}<button type="button" class="btn light small-btn" onclick="downloadKartuXlsx()">Unduh daftar akun (Excel)</button></div></div>`:'';
+  $('adminContent').innerHTML=pageHead('Kartu peserta','Cetak atau simpan kartu login siswa berisi nama, kelas, username, password, dan QR code alamat aplikasi.')
+  +`<div class="panel form-panel"><h3>Cetak kartu</h3>
+  <div class="form-grid"><div><label>Kelas</label><select id="kKelas">${kelas.map(k=>opt(k.KelasID,`${k.NamaKelas} (${cnt(k.KelasID)} siswa)`,k.KelasID===K.kelasId)).join('')}</select></div>
+  <div><label>Siswa</label><select id="kSiswa"></select></div>
+  <div><label>Ukuran kertas</label><select id="kUkuran">${opt('A4','A4 — 8 kartu per halaman',!K.a5)}${opt('A5','A5 — 1 kartu besar per halaman (di tengah)',!!K.a5)}</select></div>
+  <div><label>Password di kartu</label><select id="kMode">${opt('baru','Buat password baru (untuk dibagikan)',K.mode!=='kosong')}${opt('kosong','Kosongkan (diisi tangan / sudah tahu)',K.mode==='kosong')}</select></div>
+  <div class="wide"><label>Alamat web di QR code</label><div class="inline-field"><input id="kUrl" value="${esc(loginUrl())}" placeholder="${esc(defaultUrl())}"><button type="button" class="btn light" id="kUrlSave">Simpan alamat</button></div><p class="tiny muted field-note">Alamat yang dibuka siswa saat memindai QR code. Kosongkan untuk memakai alamat aplikasi ini.</p></div></div>
+  <p class="tiny muted field-note">Password tersimpan terenkripsi sehingga tidak bisa ditampilkan ulang. <b>Buat password baru</b> mengganti password siswa yang dipilih (satu siswa atau semua siswa aktif di kelas).</p>
+  <div class="form-actions"><button type="button" class="btn primary" id="kGo">🖨 Cetak</button><button type="button" class="btn light" id="kPdf">⬇ Simpan PDF</button><button type="button" class="btn light" id="kJpg">⬇ Simpan JPEG</button></div>${res}</div>
+  <div class="panel table-panel"><div class="list-head"><h3>Pratinjau</h3><span class="muted tiny" id="kInfo"></span></div><div class="paper-area" id="kPrev"></div></div>`;
 
-  /* --- per kelas --- */
-  const perKelas=async act=>{
-    const kid=$('kKelas').value,mode=$('kMode').value,a5=$('kUkuran').value==='A5';if(!kid){toast('Pilih kelas.');return}
-    state.kartu={kelasId:kid,mode,a5};
-    const k=d.kelas.find(x=>x.KelasID===kid),go=(list,pw)=>act==='print'?printCards(list,pw,a5):saveCards(list,pw,a5,'pdf','kartu_'+kxName(k.NamaKelas));
-    if(mode==='kosong'){const list=d.siswa.filter(x=>x.KelasID===kid&&x.Status!=='NONAKTIF').sort((a,b)=>String(a.NamaSiswa).localeCompare(String(b.NamaSiswa))).map(x=>({nama:x.NamaSiswa,nisn:x.NISN,kelas:k.NamaKelas,username:x.Username,password:''}));if(!list.length){toast('Tidak ada siswa aktif di kelas ini.');return}go(list,false);return}
-    if(!await confirmBox('Buat password baru',`Password <b>${cnt(kid)} siswa aktif</b> di kelas <b>${esc(k.NamaKelas)}</b> akan diganti dengan password acak baru. Password lama tidak berlaku lagi.`,'Ganti password & lanjutkan',true))return;
-    try{toast('Membuat password baru...');const r=await call('apiResetPasswordKelas',state.token,kid);state.kartu.hasil=r;renderCards();go(r.siswa,true)}catch(e){toast(e.message)}
+  const sel=()=>{const kid=$('kKelas').value,sid=$('kSiswa').value;const list=aktif.filter(x=>x.KelasID===kid&&(!sid||x.SiswaID===sid)).sort((a,b)=>String(a.NamaSiswa).localeCompare(String(b.NamaSiswa)));return{kid,sid,list,a5:$('kUkuran').value==='A5',mode:$('kMode').value}};
+  const fillSiswa=()=>{const kid=$('kKelas').value,cur=$('kSiswa').value||K.siswaId||'';const L=aktif.filter(x=>x.KelasID===kid).sort((a,b)=>String(a.NamaSiswa).localeCompare(String(b.NamaSiswa)));
+    $('kSiswa').innerHTML=opt('',`Semua siswa (${L.length})`,!cur)+L.map(x=>opt(x.SiswaID,`${x.NamaSiswa} (${x.Username})`,x.SiswaID===cur)).join('')};
+  const preview=()=>{
+    const v=sel(),pw=v.mode==='kosong'?'':'••••••';
+    const L=(v.list.length?v.list.map(toCard):[{nama:'Nama Siswa',nisn:'0012345678',kelas:'-',username:'contoh01'}]).map(x=>({...x,password:pw}));
+    const pages=v.a5?L.length:Math.ceil(L.length/8);
+    $('kJpg').disabled=!(v.sid&&v.list.length);$('kJpg').title=$('kJpg').disabled?'Simpan JPEG hanya untuk satu siswa. Pilih satu siswa terlebih dahulu.':'';
+    $('kInfo').textContent=`${v.list.length} kartu · ${pages} halaman ${v.a5?'A5':'A4'}${pages>1?' · menampilkan halaman 1':''}`;
+    const body=v.a5?`<div class="paper-c">${cardHtml(L[0],true)}</div>`:`<div class="kartu-grid">${L.slice(0,8).map(x=>cardHtml(x)).join('')}</div>`;
+    $('kPrev').innerHTML=`<div class="paper-wrap"><div class="paper ${v.a5?'a5':'a4'}">${body}</div></div>`;
+    fitPaper();
   };
-  $('kGo').onclick=()=>perKelas('print');$('kPdf').onclick=()=>perKelas('pdf');
+  $('kKelas').onchange=()=>{$('kSiswa').value='';fillSiswa();preview()};
+  ['kSiswa','kUkuran','kMode'].forEach(id=>$(id).onchange=preview);
+  fillSiswa();preview();
+  $('kUrlSave').onclick=()=>{const v=$('kUrl').value.trim();if(v&&!/^https?:\/\//i.test(v)){toast('Alamat harus diawali http:// atau https://');return}try{v?localStorage.setItem('cbt_kartu_url',v):localStorage.removeItem('cbt_kartu_url')}catch(e){}toast('Alamat QR code disimpan.');preview()};
+
+  const run=async act=>{
+    const v=sel();if(!v.kid){toast('Pilih kelas.');return}if(!v.list.length){toast('Tidak ada siswa aktif yang dipilih.');return}
+    if(act==='jpeg'&&!v.sid){toast('Simpan JPEG hanya untuk satu siswa.');return}
+    const kn=kelasName(v.kid),file='kartu_'+kxName(v.sid?v.list[0].Username:kn),a5=act==='jpeg'||v.a5;
+    state.kartu={kelasId:v.kid,siswaId:v.sid,mode:v.mode,a5:v.a5};
+    const go=(list,pw)=>act==='print'?printCards(list,pw,a5):saveCards(list,pw,a5,act,file);
+    if(v.mode==='kosong'){go(v.list.map(toCard),false);return}
+    const who=v.sid?`<b>${esc(v.list[0].NamaSiswa)}</b> (${esc(v.list[0].Username)})`:`<b>${v.list.length} siswa aktif</b> di kelas <b>${esc(kn)}</b>`;
+    if(!await confirmBox('Buat password baru',`Password ${who} akan diganti dengan password acak baru. Password lama tidak berlaku lagi.`,'Ganti password & lanjutkan',true))return;
+    try{
+      toast('Membuat password baru...');let siswa;
+      if(v.sid){const r=await call('apiResetStudentPassword',state.token,v.sid,'');siswa=[{...toCard(v.list[0]),username:r.username,password:r.password}]}
+      else siswa=(await call('apiResetPasswordKelas',state.token,v.kid)).siswa;
+      state.kartu.hasil={kelas:kn,siswa,a5,file};renderCards();go(siswa,true);
+    }catch(e){toast(e.message)}
+  };
+  $('kGo').onclick=()=>run('print');$('kPdf').onclick=()=>run('pdf');$('kJpg').onclick=()=>run('jpeg');
 }
+/** Skala pratinjau kertas agar pas dengan lebar panel. */
+function fitPaper(){const w=document.querySelector('.paper-wrap'),p=w&&w.firstElementChild;if(!p)return;const k=Math.min(1,(w.parentElement.clientWidth-2)/p.offsetWidth,p.classList.contains('a4')?.75:.95);w.style.width=p.offsetWidth*k+'px';w.style.height=p.offsetHeight*k+'px';p.style.transform=`scale(${k})`}
+window.addEventListener('resize',debounce(fitPaper,150));
 function cardHtml(x,a5){
   const S=state.sekolah,url=loginUrl(),qr=qrHtml(url);
   const head=`<div class="k-head">${S.logo?`<img class="k-logo" src="${esc(driveUrl(S.logo))}" alt="">`:'<div class="k-logo k-mark">CBT</div>'}<div><div class="k-title">KARTU PESERTA CBT TKA SD</div><div class="k-school">${esc(S.namaSekolah||'Nama Sekolah')}</div>${S.tahunAjaran?`<div class="k-year">Tahun Ajaran ${esc(S.tahunAjaran)}</div>`:''}</div></div>`;
