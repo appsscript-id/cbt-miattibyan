@@ -764,17 +764,21 @@ function renderCards(){
   <div class="form-grid"><div><label>Kelas</label><select id="kKelas">${kelas.map(k=>opt(k.KelasID,`${k.NamaKelas} (${cnt(k.KelasID)} siswa)`,k.KelasID===K.kelasId)).join('')}</select></div>
   <div><label>Siswa</label><select id="kSiswa"></select></div>
   <div><label>Ukuran kertas</label><select id="kUkuran">${opt('A4','A4 — 8 kartu per halaman',!K.a5)}${opt('A5','A5 — 1 kartu besar per halaman (di tengah)',!!K.a5)}</select></div>
-  <div><label>Password di kartu</label><select id="kMode">${opt('baru','Buat password baru (untuk dibagikan)',K.mode!=='kosong')}${opt('kosong','Kosongkan (diisi tangan / sudah tahu)',K.mode==='kosong')}</select></div>
+  <div><label>Password di kartu</label><select id="kMode">${opt('baru','Otomatis — buat password acak baru',K.mode!=='manual')}${opt('manual','Manual — ketik sendiri / kosongkan',K.mode==='manual')}</select></div>
+  <div id="kPwWrap" class="hidden"><label>Password manual</label><input id="kPw" type="text" autocomplete="off" minlength="6" placeholder="Min. 6 karakter (kosong = ditulis tangan)"><p class="tiny muted field-note" id="kPwNote"></p></div>
   <div class="wide"><label>Alamat web di QR code</label><div class="inline-field"><input id="kUrl" value="${esc(loginUrl())}" placeholder="${esc(defaultUrl())}"><button type="button" class="btn light" id="kUrlSave">Simpan alamat</button></div><p class="tiny muted field-note">Alamat yang dibuka siswa saat memindai QR code. Kosongkan untuk memakai alamat aplikasi ini.</p></div></div>
-  <p class="tiny muted field-note">Password tersimpan terenkripsi sehingga tidak bisa ditampilkan ulang. <b>Buat password baru</b> mengganti password siswa yang dipilih (satu siswa atau semua siswa aktif di kelas).</p>
+  <p class="tiny muted field-note">Password tersimpan terenkripsi sehingga tidak bisa ditampilkan ulang. <b>Otomatis</b> membuat password acak baru untuk siswa yang dipilih (satu siswa atau semua siswa aktif di kelas). <b>Manual</b> memungkinkan Anda mengetik password sendiri untuk satu siswa; jika dikosongkan, kolom password pada kartu dibiarkan kosong untuk ditulis tangan dan password siswa tidak diubah.</p>
   <div class="form-actions"><button type="button" class="btn primary" id="kGo">🖨 Cetak</button><button type="button" class="btn light" id="kPdf">⬇ Simpan PDF</button><button type="button" class="btn light" id="kJpg">⬇ Simpan JPEG</button></div>${res}</div>
   <div class="panel table-panel"><div class="list-head"><h3>Pratinjau</h3><span class="muted tiny" id="kInfo"></span></div><div class="paper-area" id="kPrev"></div></div>`;
 
-  const sel=()=>{const kid=$('kKelas').value,sid=$('kSiswa').value;const list=aktif.filter(x=>x.KelasID===kid&&(!sid||x.SiswaID===sid)).sort((a,b)=>String(a.NamaSiswa).localeCompare(String(b.NamaSiswa)));return{kid,sid,list,a5:$('kUkuran').value==='A5',mode:$('kMode').value}};
+  const sel=()=>{const kid=$('kKelas').value,sid=$('kSiswa').value;const list=aktif.filter(x=>x.KelasID===kid&&(!sid||x.SiswaID===sid)).sort((a,b)=>String(a.NamaSiswa).localeCompare(String(b.NamaSiswa)));return{kid,sid,list,a5:$('kUkuran').value==='A5',mode:$('kMode').value,pw:($('kPw').value||'').trim()}};
   const fillSiswa=()=>{const kid=$('kKelas').value,cur=$('kSiswa').value||K.siswaId||'';const L=aktif.filter(x=>x.KelasID===kid).sort((a,b)=>String(a.NamaSiswa).localeCompare(String(b.NamaSiswa)));
     $('kSiswa').innerHTML=opt('',`Semua siswa (${L.length})`,!cur)+L.map(x=>opt(x.SiswaID,`${x.NamaSiswa} (${x.Username})`,x.SiswaID===cur)).join('')};
   const preview=()=>{
-    const v=sel(),pw=v.mode==='kosong'?'':'••••••';
+    const v=sel(),man=v.mode==='manual',pw=man?(v.pw&&v.sid?'••••••':''):'••••••';
+    $('kPwWrap').classList.toggle('hidden',!man);$('kPw').disabled=!v.sid;
+    if(!v.sid)$('kPw').value='';
+    $('kPwNote').textContent=v.sid?'':'Pilih satu siswa untuk mengetik password. Untuk semua siswa, kolom password dikosongkan.';
     const L=(v.list.length?v.list.map(toCard):[{nama:'Nama Siswa',nisn:'0012345678',kelas:'-',username:'contoh01'}]).map(x=>({...x,password:pw}));
     const pages=v.a5?L.length:Math.ceil(L.length/8);
     $('kJpg').disabled=!(v.sid&&v.list.length);$('kJpg').title=$('kJpg').disabled?'Simpan JPEG hanya untuk satu siswa. Pilih satu siswa terlebih dahulu.':'';
@@ -784,7 +788,7 @@ function renderCards(){
     fitPaper();
   };
   $('kKelas').onchange=()=>{$('kSiswa').value='';fillSiswa();preview()};
-  ['kSiswa','kUkuran','kMode'].forEach(id=>$(id).onchange=preview);
+  ['kSiswa','kUkuran','kMode'].forEach(id=>$(id).onchange=preview);$('kPw').oninput=preview;
   fillSiswa();preview();
   $('kUrlSave').onclick=()=>{const v=$('kUrl').value.trim();if(v&&!/^https?:\/\//i.test(v)){toast('Alamat harus diawali http:// atau https://');return}try{v?localStorage.setItem('cbt_kartu_url',v):localStorage.removeItem('cbt_kartu_url')}catch(e){}toast('Alamat QR code disimpan.');preview()};
 
@@ -794,7 +798,18 @@ function renderCards(){
     const kn=kelasName(v.kid),file='kartu_'+kxName(v.sid?v.list[0].Username:kn),a5=act==='jpeg'||v.a5;
     state.kartu={kelasId:v.kid,siswaId:v.sid,mode:v.mode,a5:v.a5};
     const go=(list,pw)=>act==='print'?printCards(list,pw,a5):saveCards(list,pw,a5,act,file);
-    if(v.mode==='kosong'){go(v.list.map(toCard),false);return}
+    if(v.mode==='manual'){
+      if(!v.pw||!v.sid){go(v.list.map(toCard),false);return}
+      if(v.pw.length<6){toast('Password manual minimal 6 karakter.');return}
+      if(!await confirmBox('Atur password manual',`Password <b>${esc(v.list[0].NamaSiswa)}</b> (${esc(v.list[0].Username)}) akan diganti dengan password yang Anda ketik. Password lama tidak berlaku lagi.`,'Ganti password & lanjutkan',true))return;
+      try{
+        toast('Menyimpan password...');
+        const r=await call('apiResetStudentPassword',state.token,v.sid,v.pw);
+        const siswa=[{...toCard(v.list[0]),username:r.username||v.list[0].Username,password:r.password||v.pw}];
+        state.kartu.hasil={kelas:kn,siswa,a5,file};renderCards();go(siswa,true);
+      }catch(e){toast(e.message)}
+      return;
+    }
     const who=v.sid?`<b>${esc(v.list[0].NamaSiswa)}</b> (${esc(v.list[0].Username)})`:`<b>${v.list.length} siswa aktif</b> di kelas <b>${esc(kn)}</b>`;
     if(!await confirmBox('Buat password baru',`Password ${who} akan diganti dengan password acak baru. Password lama tidak berlaku lagi.`,'Ganti password & lanjutkan',true))return;
     try{
