@@ -714,34 +714,90 @@ function reviewHtml(d,admin){
 }
 
 /* ---------- Kartu peserta ---------- */
+/* QR code alamat aplikasi (pustaka qrcode-generator; cadangan: layanan api.qrserver.com) */
+function defaultUrl(){return location.origin+location.pathname.replace(/index\.html$/,'')}
+function loginUrl(){let u='';try{u=localStorage.getItem('cbt_kartu_url')||''}catch(e){}return u.trim()||defaultUrl()}
+const QR_CACHE={};
+function qrHtml(text){
+  if(QR_CACHE[text])return QR_CACHE[text];
+  let h='';
+  try{if(window.qrcode){const q=qrcode(0,'M');q.addData(text);q.make();h=q.createSvgTag({cellSize:4,margin:0,scalable:true,alt:'QR alamat aplikasi'})}}catch(e){h=''}
+  if(!h)return `<img src="https://api.qrserver.com/v1/create-qr-code/?size=300x300&margin=0&data=${encodeURIComponent(text)}" alt="QR alamat aplikasi">`;
+  return QR_CACHE[text]=h;
+}
 function renderCards(){
-  const d=state.adminData,K=state.kartu||{},kelas=d.kelas.filter(k=>k.Status!=='NONAKTIF');
+  const d=state.adminData,K=state.kartu||{},S1=state.kartu1||{},kelas=d.kelas.filter(k=>k.Status!=='NONAKTIF');
   const cnt=id=>d.siswa.filter(x=>x.KelasID===id&&x.Status!=='NONAKTIF').length;
-  const res=K.hasil?`<div class="info-box"><b>Password baru untuk ${esc(K.hasil.kelas)} (${K.hasil.siswa.length} siswa) sudah dibuat.</b> Password lama tidak berlaku lagi. Cetak atau unduh sekarang — password tidak dapat dilihat lagi setelah halaman ditutup.<div class="form-actions"><button type="button" class="btn primary small-btn" onclick="printCards(state.kartu.hasil.siswa,true)">🖨 Cetak kartu</button><button type="button" class="btn light small-btn" onclick="downloadKartuXlsx()">Unduh daftar akun (Excel)</button></div></div>`:'';
-  $('adminContent').innerHTML=pageHead('Kartu peserta','Cetak kartu login siswa: 8 kartu per halaman A4, berisi nama, kelas, username, dan password.')
-  +`<div class="panel form-panel"><h3>Cetak kartu per kelas</h3><div class="form-grid"><div><label>Kelas</label><select id="kKelas">${kelas.map(k=>opt(k.KelasID,`${k.NamaKelas} (${cnt(k.KelasID)} siswa)`,k.KelasID===K.kelasId)).join('')}</select></div><div><label>Password di kartu</label><select id="kMode">${opt('baru','Buat password baru (untuk dibagikan)',K.mode!=='kosong')}${opt('kosong','Kosongkan (diisi tangan / sudah tahu)',K.mode==='kosong')}</select></div></div>
+  const kelasName=id=>(d.kelas.find(k=>k.KelasID===id)||{}).NamaKelas||'-';
+  const siswaAktif=d.siswa.filter(x=>x.Status!=='NONAKTIF');
+  const res=K.hasil?`<div class="info-box"><b>Password baru untuk ${esc(K.hasil.kelas)} (${K.hasil.siswa.length} siswa) sudah dibuat.</b> Password lama tidak berlaku lagi. Cetak atau unduh sekarang — password tidak dapat dilihat lagi setelah halaman ditutup.<div class="form-actions"><button type="button" class="btn primary small-btn" onclick="printCards(state.kartu.hasil.siswa,true,state.kartu.a5)">🖨 Cetak kartu</button><button type="button" class="btn light small-btn" onclick="downloadKartuXlsx()">Unduh daftar akun (Excel)</button></div></div>`:'';
+  const res1=S1.hasil?`<div class="info-box"><b>Password baru untuk ${esc(S1.hasil.nama)} sudah dibuat.</b> Username: <b class="k-mono">${esc(S1.hasil.username)}</b> · Password: <b class="k-mono">${esc(S1.hasil.password)}</b><br>Password lama tidak berlaku lagi dan password ini tidak dapat dilihat lagi setelah halaman ditutup.<div class="form-actions"><button type="button" class="btn primary small-btn" onclick="printCards([state.kartu1.hasil],true,true)">🖨 Cetak ulang kartu A5</button></div></div>`:'';
+  $('adminContent').innerHTML=pageHead('Kartu peserta','Cetak kartu login siswa berisi nama, kelas, username, password, dan QR code alamat aplikasi.')
+  +`<div class="panel form-panel"><h3>Alamat web di QR code</h3><div class="inline-field"><input id="kUrl" value="${esc(loginUrl())}" placeholder="${esc(defaultUrl())}"><button type="button" class="btn light" id="kUrlSave">Simpan</button></div><p class="tiny muted field-note">Alamat yang dibuka siswa saat memindai QR code. Kosongkan untuk memakai alamat aplikasi ini.</p></div>
+  <div class="panel form-panel"><h3>Cetak kartu satu siswa (kertas A5)</h3><p class="tiny muted field-note">Satu kartu besar di tengah kertas A5 (atas-bawah dan kiri-kanan), lengkap dengan QR code. Siswa cukup memindai QR untuk membuka aplikasi.</p>
+  <div class="form-grid"><div><label>Filter kelas</label><select id="k1Kelas">${opt('','Semua kelas',!S1.kelasId)}${kelas.map(k=>opt(k.KelasID,k.NamaKelas,k.KelasID===S1.kelasId)).join('')}</select></div>
+  <div><label>Cari siswa</label><input id="k1Cari" placeholder="Ketik nama / NISN / username"></div>
+  <div class="wide"><label>Siswa</label><select id="k1Siswa"></select></div>
+  <div><label>Password di kartu</label><select id="k1Mode">${opt('baru','Buat password baru (untuk dibagikan)',S1.mode!=='kosong')}${opt('kosong','Kosongkan (diisi tangan / sudah tahu)',S1.mode==='kosong')}</select></div></div>
+  <div class="form-actions"><button type="button" class="btn primary" id="k1Go">🖨 Cetak kartu A5</button></div>${res1}
+  <div class="card-preview card-preview-a5" id="k1Prev"></div></div>
+  <div class="panel form-panel"><h3>Cetak kartu per kelas</h3><div class="form-grid"><div><label>Kelas</label><select id="kKelas">${kelas.map(k=>opt(k.KelasID,`${k.NamaKelas} (${cnt(k.KelasID)} siswa)`,k.KelasID===K.kelasId)).join('')}</select></div><div><label>Password di kartu</label><select id="kMode">${opt('baru','Buat password baru (untuk dibagikan)',K.mode!=='kosong')}${opt('kosong','Kosongkan (diisi tangan / sudah tahu)',K.mode==='kosong')}</select></div><div><label>Ukuran kertas</label><select id="kUkuran">${opt('A4','A4 — 8 kartu per halaman',!K.a5)}${opt('A5','A5 — 1 kartu besar per halaman',!!K.a5)}</select></div></div>
   <p class="tiny muted field-note">Password tersimpan dalam bentuk terenkripsi sehingga tidak bisa ditampilkan ulang. Pilihan <b>Buat password baru</b> mengganti password semua siswa aktif di kelas tersebut.</p>
-  <div class="form-actions"><button type="button" class="btn primary" id="kGo">Siapkan kartu</button></div>${res}</div>
-  <div class="panel table-panel"><div class="list-head"><h3>Pratinjau</h3><span class="muted tiny">Contoh tampilan satu kartu</span></div><div class="card-preview">${cardHtml({nama:'Nama Siswa',nisn:'0012345678',kelas:'VI-A',username:'contoh01',password:'Ab3xY9'})}</div></div>`;
+  <div class="form-actions"><button type="button" class="btn primary" id="kGo">Siapkan kartu</button></div>${res}
+  <div class="card-preview">${cardHtml({nama:'Nama Siswa',nisn:'0012345678',kelas:'VI-A',username:'contoh01',password:'Ab3xY9'})}</div></div>`;
+
+  $('kUrlSave').onclick=()=>{const v=$('kUrl').value.trim();if(v&&!/^https?:\/\//i.test(v)){toast('Alamat harus diawali http:// atau https://');return}try{v?localStorage.setItem('cbt_kartu_url',v):localStorage.removeItem('cbt_kartu_url')}catch(e){}toast('Alamat QR code disimpan.');renderCards()};
+  /* --- satu siswa (A5) --- */
+  const toCard=s=>({nama:s.NamaSiswa,nisn:s.NISN,kelas:kelasName(s.KelasID),username:s.Username,password:''});
+  const pick=()=>siswaAktif.find(x=>x.SiswaID===$('k1Siswa').value);
+  const prev=()=>{const s=pick();$('k1Prev').innerHTML=cardHtml(s?toCard(s):{nama:'Nama Siswa',nisn:'0012345678',kelas:'VI-A',username:'contoh01',password:''},true)};
+  const fill=()=>{
+    const kid=$('k1Kelas').value,q=$('k1Cari').value.trim().toLowerCase(),cur=$('k1Siswa').value||S1.siswaId;
+    const list=siswaAktif.filter(x=>(!kid||x.KelasID===kid)&&(!q||[x.NamaSiswa,x.NISN,x.Username].join(' ').toLowerCase().includes(q)))
+      .sort((a,b)=>String(a.NamaSiswa).localeCompare(String(b.NamaSiswa)));
+    $('k1Siswa').innerHTML=list.length?list.map(x=>opt(x.SiswaID,`${x.NamaSiswa} — ${kelasName(x.KelasID)} (${x.Username})`,x.SiswaID===cur)).join(''):opt('','Tidak ada siswa yang cocok',true);
+    prev();
+  };
+  $('k1Kelas').onchange=fill;$('k1Cari').oninput=debounce(fill,250);$('k1Siswa').onchange=prev;
+  fill();
+  $('k1Go').onclick=async()=>{
+    const s=pick();if(!s){toast('Pilih siswa terlebih dahulu.');return}
+    const mode=$('k1Mode').value;state.kartu1={kelasId:$('k1Kelas').value,siswaId:s.SiswaID,mode};
+    const c=toCard(s);
+    if(mode==='kosong'){printCards([c],false,true);return}
+    if(!await confirmBox('Buat password baru',`Password <b>${esc(s.NamaSiswa)}</b> (${esc(s.Username)}) akan diganti dengan password acak baru. Password lama tidak berlaku lagi.`,'Ganti password & cetak',true))return;
+    try{toast('Membuat password baru...');const r=await call('apiResetStudentPassword',state.token,s.SiswaID,'');c.password=r.password;c.username=r.username;state.kartu1.hasil=c;renderCards();printCards([c],true,true)}catch(e){toast(e.message)}
+  };
+
+  /* --- per kelas --- */
   $('kGo').onclick=async()=>{
-    const kid=$('kKelas').value,mode=$('kMode').value;if(!kid){toast('Pilih kelas.');return}
-    state.kartu={kelasId:kid,mode};
-    if(mode==='kosong'){const k=d.kelas.find(x=>x.KelasID===kid);const list=d.siswa.filter(x=>x.KelasID===kid&&x.Status!=='NONAKTIF').sort((a,b)=>String(a.NamaSiswa).localeCompare(String(b.NamaSiswa))).map(x=>({nama:x.NamaSiswa,nisn:x.NISN,kelas:k.NamaKelas,username:x.Username,password:''}));if(!list.length){toast('Tidak ada siswa aktif di kelas ini.');return}printCards(list,false);return}
+    const kid=$('kKelas').value,mode=$('kMode').value,a5=$('kUkuran').value==='A5';if(!kid){toast('Pilih kelas.');return}
+    state.kartu={kelasId:kid,mode,a5};
     const k=d.kelas.find(x=>x.KelasID===kid);
+    if(mode==='kosong'){const list=d.siswa.filter(x=>x.KelasID===kid&&x.Status!=='NONAKTIF').sort((a,b)=>String(a.NamaSiswa).localeCompare(String(b.NamaSiswa))).map(x=>({nama:x.NamaSiswa,nisn:x.NISN,kelas:k.NamaKelas,username:x.Username,password:''}));if(!list.length){toast('Tidak ada siswa aktif di kelas ini.');return}printCards(list,false,a5);return}
     if(!await confirmBox('Buat password baru',`Password <b>${cnt(kid)} siswa aktif</b> di kelas <b>${esc(k.NamaKelas)}</b> akan diganti dengan password acak baru. Password lama tidak berlaku lagi.`,'Ganti password & siapkan kartu',true))return;
-    try{toast('Membuat password baru...');const r=await call('apiResetPasswordKelas',state.token,kid);state.kartu.hasil=r;renderCards();printCards(r.siswa,true)}catch(e){toast(e.message)}
+    try{toast('Membuat password baru...');const r=await call('apiResetPasswordKelas',state.token,kid);state.kartu.hasil=r;renderCards();printCards(r.siswa,true,a5)}catch(e){toast(e.message)}
   };
 }
-function cardHtml(x){
-  const S=state.sekolah,url=location.origin+location.pathname.replace(/index\.html$/,'');
-  return `<div class="kartu"><div class="k-head">${S.logo?`<img class="k-logo" src="${esc(driveUrl(S.logo))}" alt="">`:'<div class="k-logo k-mark">CBT</div>'}<div><div class="k-title">KARTU PESERTA CBT TKA SD</div><div class="k-school">${esc(S.namaSekolah||'Nama Sekolah')}</div>${S.tahunAjaran?`<div class="k-year">Tahun ajaran ${esc(S.tahunAjaran)}</div>`:''}</div></div>
-  <table class="k-tab"><tr><td>Nama</td><td><b>${esc(x.nama)}</b></td></tr><tr><td>NISN</td><td>${esc(x.nisn||'-')}</td></tr><tr><td>Kelas</td><td>${esc(x.kelas||'-')}</td></tr><tr><td>Username</td><td class="k-mono">${esc(x.username)}</td></tr><tr><td>Password</td><td class="k-mono">${x.password?esc(x.password):'<span class="k-blank"></span>'}</td></tr></table>
-  <div class="k-foot">Masuk di: ${esc(url)}</div></div>`;
+/** a5=true: kartu besar untuk kertas A5 (QR besar + petunjuk login). */
+function cardHtml(x,a5){
+  const S=state.sekolah,url=loginUrl(),qr=qrHtml(url);
+  const head=`<div class="k-head">${S.logo?`<img class="k-logo" src="${esc(driveUrl(S.logo))}" alt="">`:'<div class="k-logo k-mark">CBT</div>'}<div><div class="k-title">KARTU PESERTA CBT TKA SD</div><div class="k-school">${esc(S.namaSekolah||'Nama Sekolah')}</div>${S.tahunAjaran?`<div class="k-year">Tahun ajaran ${esc(S.tahunAjaran)}</div>`:''}</div></div>`;
+  const tab=`<table class="k-tab"><tr><td>Nama</td><td><b>${esc(x.nama)}</b></td></tr><tr><td>NISN</td><td>${esc(x.nisn||'-')}</td></tr><tr><td>Kelas</td><td>${esc(x.kelas||'-')}</td></tr><tr><td>Username</td><td class="k-mono">${esc(x.username)}</td></tr><tr><td>Password</td><td class="k-mono">${x.password?esc(x.password):'<span class="k-blank"></span>'}</td></tr></table>`;
+  if(a5)return `<div class="kartu k-a5">${head}${tab}
+    <div class="k-qrbig"><div class="k-qrimg">${qr}</div><div class="k-qrcap">Scan QR code ini untuk membuka aplikasi</div></div>
+    <ol class="k-steps"><li>Scan QR code di atas atau buka alamat di bawah.</li><li>Pilih <b>Masuk sebagai: Siswa</b>.</li><li>Masukkan username dan password di kartu ini.</li><li>Masukkan token ujian yang dibacakan pengawas.</li></ol>
+    <div class="k-foot">${esc(url)}</div></div>`;
+  return `<div class="kartu">${head}<div class="k-body">${tab}<div class="k-qr">${qr}<small>Scan untuk login</small></div></div><div class="k-foot">Masuk di: ${esc(url)}</div></div>`;
 }
-function printCards(list,withPw){
+/** a5=true: satu kartu per halaman A5, di tengah kertas. a5=false: 8 kartu per halaman A4. */
+function printCards(list,withPw,a5){
   if(!list||!list.length){toast('Tidak ada data kartu.');return}
-  $('printArea').innerHTML=`<div class="kartu-grid">${list.map(x=>cardHtml(withPw?x:{...x,password:''})).join('')}</div>`;
-  const imgs=[...$('printArea').querySelectorAll('img')];
+  const pa=$('printArea'),card=x=>cardHtml(withPw?x:{...x,password:''},a5);
+  pa.innerHTML=a5?list.map(x=>`<div class="a5-page">${card(x)}</div>`).join(''):`<div class="kartu-grid">${list.map(card).join('')}</div>`;
+  let ps=$('pageSizeStyle');if(!ps){ps=document.createElement('style');ps.id='pageSizeStyle';document.head.appendChild(ps)}
+  ps.textContent=a5?'@media print{@page{size:A5 portrait;margin:0}}':'@media print{@page{size:A4 portrait;margin:10mm}}';
+  const imgs=[...pa.querySelectorAll('img')];
   Promise.all(imgs.map(i=>i.complete?1:new Promise(r=>{i.onload=i.onerror=r;setTimeout(r,2500)}))).then(()=>window.print());
 }
 function downloadKartuXlsx(){const h=state.kartu&&state.kartu.hasil;if(!h)return;downloadTable('akun_siswa_'+String(h.kelas).replace(/[^\w-]+/g,'_'),[['Nama','NISN','Kelas','Username','Password'],...h.siswa.map(x=>[x.nama,x.nisn,x.kelas,x.username,x.password])])}
