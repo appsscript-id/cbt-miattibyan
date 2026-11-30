@@ -131,7 +131,7 @@
 .k-foot{margin-top:6px;padding-top:5px;border-top:1px dashed #999;font-size:9px;color:#444;word-break:break-all}
 .print-area{display:none}
 @media print{
-  @page{size:A4;margin:10mm}
+  
   body{background:#fff}body>*:not(#printArea){display:none!important}
   .print-area{display:block!important}
   .kartu-grid{display:grid;grid-template-columns:1fr 1fr;gap:5mm}
@@ -177,3 +177,33 @@
 
 .top-logout{background:#fff;color:#b42318;border:1px solid #f1b5b0;border-radius:9px;padding:8px 14px;font-weight:600;font-size:13px}
 .top-logout:hover{background:#fef3f2}
+
+/* ===== 1.5.5: kartu dengan QR code + cetak satu siswa di kertas A5 ===== */
+.k-body{display:flex;gap:8px;align-items:center}
+.k-body .k-tab{flex:1;min-width:0}
+.k-qr{flex:none;width:21mm;text-align:center}
+.k-qr svg,.k-qr img,.k-qrimg svg,.k-qrimg img{display:block;width:100%;height:auto;aspect-ratio:1/1}
+.k-qr small{display:block;font-size:7.5px;color:#444;margin-top:2px;line-height:1.1}
+.kartu.k-a5{width:124mm;max-width:100%;padding:7mm 8mm;font-size:14px;border-width:2px;border-radius:14px}
+.k-a5 .k-head{gap:12px;padding-bottom:10px;margin-bottom:10px;border-bottom-width:2px}
+.k-a5 .k-logo{width:56px;height:56px}
+.k-a5 .k-mark{font-size:14px;border-radius:12px}
+.k-a5 .k-title{font-size:13px}.k-a5 .k-school{font-size:17px}.k-a5 .k-year{font-size:12px}
+.k-a5 .k-tab td{padding:5px 0}.k-a5 .k-tab td:first-child{width:96px}
+.k-a5 .k-mono{font-size:18px}
+.k-a5 .k-blank{width:160px;height:22px}
+.k-qrbig{text-align:center;margin:12px 0 6px}
+.k-qrimg{width:46mm;max-width:70%;margin:0 auto;padding:2.5mm;border:1px solid #c9d3e6;border-radius:10px;background:#fff}
+.k-qrcap{font-weight:700;margin-top:6px;font-size:13px}
+.k-steps{margin:10px 0 0;padding:9px 12px 9px 28px;background:#f3f6fc;border-radius:9px;font-size:12px;line-height:1.6}
+.k-a5 .k-foot{font-size:11px;text-align:center;margin-top:10px}
+.card-preview-a5{margin-top:18px;background:#eef2fa;border-radius:12px;padding:18px 10px}
+.card-preview-a5 .kartu{width:min(100%,124mm)}
+@media print{
+  body{margin:0}
+  .kartu{height:auto;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .kartu-grid .kartu{height:64mm;overflow:hidden}
+  .k-steps{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .a5-page{width:148mm;height:209mm;display:flex;align-items:center;justify-content:center;overflow:hidden;break-after:page;page-break-after:always}
+  .a5-page:last-child{break-after:auto;page-break-after:auto}
+}
