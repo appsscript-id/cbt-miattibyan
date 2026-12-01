@@ -169,6 +169,13 @@ function confirmBox(title,html,okText='Ya, lanjutkan',danger){
   });
 }
 
+/* ---------- Tema tampilan (disimpan per perangkat/browser) ---------- */
+const THEMES=[['biru','Biru Klasik','Tampilan awal: sidebar gelap dengan aksen biru.','t-blue'],['violet','Violet Modern','Sidebar putih, aksen ungu, dan kartu statistik berwarna.','t-violet']];
+function getTheme(){let t='';try{t=localStorage.getItem('cbt_tema')||''}catch(e){}return THEMES.some(x=>x[0]===t)?t:'biru'}
+function applyTheme(t){const h=document.documentElement;if(t&&t!=='biru')h.setAttribute('data-theme',t);else h.removeAttribute('data-theme');try{const m=document.querySelector('meta[name=theme-color]');if(m)m.content=t==='violet'?'#6d28d9':'#2457d6'}catch(e){}}
+function setTheme(t){try{localStorage.setItem('cbt_tema',t)}catch(e){}applyTheme(t)}
+applyTheme(getTheme());
+
 /* ---------- Dialog dalam halaman: pengganti alert() & prompt() bawaan browser ---------- */
 function alertBox(title,html,okText='OK'){
   return new Promise(res=>{
@@ -963,7 +970,8 @@ async function renderSettings(tk){
   const v=await call('apiGetSettings',state.token);if(tk!==state.navTicket)return;
   const yn=(n,cur,a,b)=>`<select name="${n}">${opt(a[0],a[1],cur!==b[0])}${opt(b[0],b[1],cur===b[0])}</select>`;
   $('adminContent').innerHTML=pageHead('Pengaturan','Identitas sekolah tampil di halaman login, panel siswa, ujian, dan kartu peserta.')
-  +`<form id="setForm"><div class="panel form-panel"><h3>Identitas sekolah</h3><div class="form-grid">
+  +`<div class="panel form-panel"><h3>Tampilan</h3><p class="tiny muted" style="margin:0">Pilih tema aplikasi. Perubahan langsung berlaku dan tersimpan di browser perangkat ini.</p><div class="theme-grid" id="themeGrid">${THEMES.map(t=>`<button type="button" class="theme-opt${getTheme()===t[0]?' on':''}" data-theme-pick="${t[0]}"><div class="theme-prev ${t[3]}"><i></i><span><em></em><em></em><em></em></span></div><b>${t[1]}</b><small>${t[2]}</small></button>`).join('')}</div></div>
+  <form id="setForm"><div class="panel form-panel"><h3>Identitas sekolah</h3><div class="form-grid">
     <div><label>Nama sekolah *</label><input name="NAMA_SEKOLAH" required value="${esc(v.NAMA_SEKOLAH==='Nama Sekolah'?'':v.NAMA_SEKOLAH)}" placeholder="Contoh: SD Negeri 1 Sukamaju"></div>
     <div><label>NPSN</label><input name="NPSN" value="${esc(v.NPSN)}"></div>
     <div class="wide"><label>Alamat</label><input name="ALAMAT_SEKOLAH" value="${esc(v.ALAMAT_SEKOLAH)}"></div>
@@ -983,6 +991,7 @@ async function renderSettings(tk){
     <div class="form-grid"><div><label>Jumlah backup disimpan</label><input id="bkKeep" type="number" min="1" max="100" value="${esc(v.BACKUP_SIMPAN||14)}"></div><div><label>Backup harian otomatis (sekitar pukul 01.00)</label><select id="bkDaily">${opt('1','Aktif',v.backupHarian)}${opt('','Nonaktif',!v.backupHarian)}</select></div></div>
     <div class="form-actions"><button type="button" class="btn primary" id="bkNow">Backup sekarang</button><button type="button" class="btn light" id="bkList">Lihat daftar backup</button></div><div id="bkInfo"></div></div>
   ${v.triggerSesi?'':'<div class="notice">Penutupan otomatis sesi ujian belum terpasang. Jalankan <b>pasangTriggerSesi()</b> sekali dari editor Apps Script.</div>'}`;
+  $('themeGrid').onclick=e=>{const b=e.target.closest('[data-theme-pick]');if(!b)return;setTheme(b.dataset.themePick);document.querySelectorAll('#themeGrid .theme-opt').forEach(x=>x.classList.toggle('on',x===b));toast('Tema diterapkan: '+(THEMES.find(x=>x[0]===b.dataset.themePick)||[])[1])};
   const F=$('setForm'),lp=()=>{const u=F.elements.LOGO_URL.value.trim();$('logoPrev').innerHTML=u?`<img src="${esc(driveUrl(u))}" alt="" onerror="this.replaceWith(document.createTextNode('✕'))">`:'—'};lp();F.elements.LOGO_URL.oninput=debounce(lp,400);
   F.onsubmit=async e=>{e.preventDefault();const x=Object.fromEntries(new FormData(F));try{await call('apiSaveSettings',state.token,x);toast('Pengaturan tersimpan');await loadBranding()}catch(err){toast(err.message)}};
   $('bkKeep').onchange=async()=>{try{await call('apiSaveSettings',state.token,{BACKUP_SIMPAN:$('bkKeep').value});toast('Tersimpan')}catch(err){toast(err.message)}};
