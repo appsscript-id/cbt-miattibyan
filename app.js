@@ -199,7 +199,7 @@ window.alert=m=>{try{toast(String(m))}catch(e){}};
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();try{const r=await call('apiLogin',$('username').value,$('password').value,$('loginRole').value);state.token=r.token;state.profile=r.profile;saveSess();if(r.profile.role==='SISWA'){await loadStudent();}else{ $('adminName').textContent=r.profile.nama;$('adminAvatar').textContent=(r.profile.nama||'A').charAt(0).toUpperCase();show('adminView');await adminPage('dashboard');}}catch(err){toast(err.message)}});
 $('adminLogout').onclick=logout;$('studentLogout').onclick=logout;
 $('studentPw').onclick=()=>openModal('Ganti password',`<form id="spwForm" class="form-grid one-col"><div><label>Password lama</label><input type="password" name="lama" required autocomplete="current-password"></div><div><label>Password baru (min. 6 karakter)</label><input type="password" name="baru" required minlength="6" autocomplete="new-password"></div><div><label>Ulangi password baru</label><input type="password" name="baru2" required minlength="6" autocomplete="new-password"></div><div class="form-actions"><button class="btn primary">Simpan password</button></div></form>`);
-async function logout(){try{await call('apiLogout',state.token)}catch(e){}clearSess();camStop();state.token=null;state.profile=null;state.exam=null;state.dash=null;state.hasil=null;state.adminData=null;state.list={};SEL.soal.clear();state.edit={};state.importPrev=null;state.importRes=null;state.hasilFilter={jadwalId:'',kelasId:''};state.qImportPrev=null;state.qImportRes=null;state.pkg=null;state.kartu=null;closeModal();clearInterval(state.timer);clearInterval(state.dashTimer);guardStop();show('loginView');$('loginForm').reset()}
+async function logout(){try{await call('apiLogout',state.token)}catch(e){}clearSess();camStop();hbStop();state.token=null;state.profile=null;state.exam=null;state.dash=null;state.hasil=null;state.adminData=null;state.list={};SEL.soal.clear();state.edit={};state.importPrev=null;state.importRes=null;state.hasilFilter={jadwalId:'',kelasId:''};state.qImportPrev=null;state.qImportRes=null;state.pkg=null;state.kartu=null;closeModal();clearInterval(state.timer);clearInterval(state.dashTimer);guardStop();show('loginView');$('loginForm').reset()}
 $('adminNav').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b)adminPage(b.dataset.page)});
 /* ---------- Navigasi HP: menu bawah + panel semua menu ---------- */
 function sheetMenu(open){const m=$('menuSheet');if(!m)return;m.classList.toggle('open',open);document.body.classList.toggle('no-scroll',open);if(open){$('sheetName').textContent=$('adminName').textContent;$('sheetAvatar').textContent=$('adminAvatar').textContent}}
@@ -260,17 +260,28 @@ function helloHtml(d){
   return `<div class="dash-hello"><div class="dh-text"><h3>${greetText()}, ${esc(nm)} 👋</h3><p>Selamat datang di panel CBT. Kelola ujian dan pantau aktivitas peserta dengan mudah.</p><span class="dh-status${n?' on':''}"><i></i>${n?n+' ujian sedang berlangsung':'Tidak ada ujian yang sedang berlangsung'}</span></div><div class="dh-clock"><b id="dhTime">${c.t}</b><span id="dhDate">${esc(c.d)}</span></div></div>`;
 }
 /* Status peserta: Aktif / Idle / Offline. Offline hanya bisa dipastikan bila server mengirim waktu aktivitas terakhir. */
-const liveTs=x=>x.terakhir||x.lastSeen||x.terakhirAktif||x.updatedAt||x.aktifTerakhir||'';
+const liveTs=x=>x.terakhir||'';
 function trackLive(d){
   const now=Date.now(),A=state.dashAct=state.dashAct||{},seen={};
   (d.live||[]).forEach(x=>{const k=normKey(x.nama,x.kelas)+'|'+x.jadwal;seen[k]=1;const a=A[k];if(!a||a.t!==x.terjawab)A[k]={t:x.terjawab,since:now}});
   Object.keys(A).forEach(k=>{if(!seen[k])delete A[k]});
 }
-function liveState(x){
-  const ts=liveTs(x);
-  if(ts){const age=Date.now()-new Date(ts).getTime();if(!isNaN(age))return age>5*60000?'offline':age>2*60000?'idle':'aktif'}
+const IDLE_MS=3*60000,OFFLINE_MS=2*60000;
+/* Offset jam server (dihitung sekali per data dashboard agar hitung mundur tidak bergeser) */
+function dOff(d){if(d._off===undefined)d._off=(d.serverNow||Date.now())-Date.now();return d._off}
+/* offline = tidak ada sinyal > 2 menit; idle = tersambung tetapi tidak ada jawaban baru > 3 menit */
+function liveState(x,off){
+  const now=Date.now()+(off||0),ts=Number(x.terakhir)||0;
+  if(ts&&now-ts>OFFLINE_MS)return 'offline';
+  if(x.aktivitas!==undefined){const act=Math.max(Number(x.aktivitas)||0,new Date(x.mulai).getTime()||0);return act&&now-act>IDLE_MS?'idle':'aktif'}
   const a=(state.dashAct||{})[normKey(x.nama,x.kelas)+'|'+x.jadwal];
-  return a&&Date.now()-a.since>3*60000?'idle':'aktif';
+  return a&&Date.now()-a.since>IDLE_MS?'idle':'aktif';
+}
+function agoText(ms){ms=Math.max(0,ms);return ms<60000?Math.floor(ms/1000)+' dtk lalu':Math.floor(ms/60000)+' mnt lalu'}
+function statusPill(x,off){
+  const st=liveState(x,off),T={aktif:['Aktif','pill'],idle:['Idle','pill warn'],offline:['Offline','pill off']}[st];
+  const ago=x.terakhir?agoText(Date.now()+(off||0)-Number(x.terakhir)):'';
+  return `<span class="${T[1]}">${T[0]}</span>${ago?` <span class="tiny muted">${ago}</span>`:''}`;
 }
 function findJadwal(x){const J=(state.adminData||{}).jadwal||[];return J.find(r=>(x.id&&r.JadwalID===x.id)||(x.JadwalID&&r.JadwalID===x.JadwalID))||J.find(r=>r.NamaJadwal===(x.nama||x.NamaJadwal))||null}
 function activeStudents(){return((state.adminData||{}).siswa||[]).filter(s=>s.Status!=='NONAKTIF')}
@@ -304,11 +315,11 @@ function liveCardHtml(d,x,off){
   const j=findJadwal(x),ad=state.adminData||{},P=activeStudents().length;
   const paket=j?((ad.paket||[]).find(p=>p.PaketID===j.PaketID)||{}):{};
   const live=(d.live||[]).filter(l=>l.jadwal===x.nama),cnt={aktif:0,idle:0,offline:0};
-  live.forEach(l=>cnt[liveState(l)]++);
+  live.forEach(l=>cnt[liveState(l,off)]++);
   const cache=j&&(state.jrCache||{})[j.JadwalID],R=cache?rosterOf(j,cache.rows,d.live):null;
   const sel=R?R.c.selesai:null,pctLive=live.reduce((a,l)=>a+(l.total?l.terjawab/l.total*100:0),0);
   const avg=P?Math.min(100,Math.round(((sel||0)*100+pctLive)/P)):0;
-  const hasOff=live.some(l=>liveTs(l)),pc=n=>P?Math.round(n/P*100)+'%':'0%';
+  const hasOff=!!d.hbOn||live.some(l=>liveTs(l)),pc=n=>P?Math.round(n/P*100)+'%':'0%';
   const tile=(cls,n,lab,sub,tip)=>`<div class="lc-cnt ${cls}" title="${esc(tip||'')}"><b>${n}</b><span>${lab}</span><small>${sub}</small></div>`;
   const endMs=new Date(x.selesai).getTime()-off,id=j?esc(j.JadwalID):'';
   return `<div class="panel live-card"><div class="lc-main"><span class="lc-badge"><i></i>UJIAN SEDANG BERLANGSUNG</span><h3>${esc(x.nama)}</h3>
@@ -316,11 +327,11 @@ function liveCardHtml(d,x,off){
     <div class="lc-prog"><span class="tiny muted">PROGRES RATA-RATA PESERTA</span><div class="lc-bar"><span style="width:${avg}%"></span></div><b>${avg}%</b></div>
     <div class="lc-actions"><button type="button" class="btn primary small-btn" onclick="monitorNow()">● Monitor sekarang</button>${j?`<button type="button" class="btn light small-btn" onclick="detailUjian('${id}')">Lihat detail ujian →</button><button type="button" class="btn light small-btn" onclick="beritaAcara('${id}')">🖨 Berita acara</button>`:''}</div></div>
     <div class="lc-side"><div class="lc-time"><span class="tiny muted">WAKTU TERSISA</span><b data-until-hms="${endMs}">${hms(endMs-Date.now())}</b></div>
-    <div class="lc-cnts">${tile('c-ok',cnt.aktif,'Aktif',pc(cnt.aktif),'Sedang mengerjakan dan aktif')}${tile('c-idle',cnt.idle,'Idle',pc(cnt.idle),'Tidak ada jawaban baru lebih dari 3 menit (dihitung selama dashboard terbuka)')}${tile('c-off',hasOff?cnt.offline:'–','Offline',hasOff?pc(cnt.offline):'',hasOff?'Tidak ada aktivitas lebih dari 5 menit':'Perlu data "terakhir aktif" dari server')}${tile('c-done',sel===null?'…':sel,'Selesai',sel===null?'':pc(sel),'Sudah mengumpulkan ujian')}</div></div></div>`;
+    <div class="lc-cnts">${tile('c-ok',cnt.aktif,'Aktif',pc(cnt.aktif),'Sedang mengerjakan dan aktif')}${tile('c-idle',cnt.idle,'Idle',pc(cnt.idle),'Tersambung, tetapi belum ada jawaban baru lebih dari 3 menit')}${tile('c-off',hasOff?cnt.offline:'–','Offline',hasOff?pc(cnt.offline):'',hasOff?'Tidak ada sinyal dari perangkat siswa lebih dari 2 menit':'Perlu pembaruan Apps Script (heartbeat)')}${tile('c-done',sel===null?'…':sel,'Selesai',sel===null?'':pc(sel),'Sudah mengumpulkan ujian')}</div></div></div>`;
 }
 function paintLiveCards(d){
   const box=$('dashLiveCards');if(!box)return;
-  const off=(d.serverNow||Date.now())-Date.now();
+  const off=dOff(d);
   box.innerHTML=(d.jadwalAktif||[]).slice(0,3).map(x=>liveCardHtml(d,x,off)).join('');
 }
 function monitorNow(){const el=$('dashLive');if(el)el.scrollIntoView({behavior:'smooth',block:'start'});else toast('Belum ada peserta yang sedang mengerjakan.')}
@@ -343,7 +354,7 @@ function paintBelum(d){
     return;
   }
   const R=rosterOf(j,cache.rows,d.live),sisa=R.list.filter(x=>x.st!=='selesai');
-  const lab=x=>x.st==='mengerjakan'?'<span class="pill info">Mengerjakan</span>':(ended?'<span class="pill off">Susulan</span>':'<span class="pill grey">Belum mulai</span>');
+  const lab=x=>x.st==='mengerjakan'?(x.live?statusPill(x.live,dOff(d)).replace(/>(Aktif|Idle)</,'>Mengerjakan<'):'<span class="pill info">Mengerjakan</span>'):(ended?'<span class="pill off">Susulan</span>':'<span class="pill grey">Belum mulai</span>');
   const prog=x=>x.live&&x.live.total?`<div class="mini-prog"><span style="width:${Math.round(x.live.terjawab/x.live.total*100)}%"></span></div><span class="tiny">${x.live.terjawab}/${x.live.total}</span>`:'<span class="muted">-</span>';
   const title=ended?'Daftar susulan':ongoing?'Siswa belum selesai':'Siswa belum mengerjakan';
   const btns=`<button type="button" class="btn light small-btn" id="dbExcel"${sisa.length?'':' disabled'}>⬇ Excel</button><button type="button" class="btn light small-btn" onclick="beritaAcara('${esc(j.JadwalID)}')">🖨 Berita acara</button>`;
@@ -420,9 +431,9 @@ async function beritaAcara(jid){
 
 function paintDashboard(d){
   trackLive(d);
-  const off=(d.serverNow||Date.now())-Date.now(),ada=d.totalHasil>0;
+  const off=dOff(d),ada=d.totalHasil>0;
   const jad=(d.jadwalAktif||[]).length?`<div class="panel table-panel dash-block"><div class="list-head"><h3>Jadwal berlangsung</h3><span class="muted tiny">Bacakan token ini kepada peserta</span></div><div class="token-grid">${d.jadwalAktif.map(j=>`<div class="token-card"><div class="muted tiny">${esc(j.nama)}</div><div class="token-big">${esc(j.token||'—')}</div><div class="muted tiny">${j.token?'':'tanpa token · '}selesai ${dateText(j.selesai)}</div></div>`).join('')}</div></div>`:'';
-  const live=(d.live||[]).length?`<div id="dashLive" class="panel table-panel dash-block"><div class="list-head"><h3>Sedang ujian (${d.live.length})</h3><button class="btn light small-btn" onclick="refreshDashboard(true)">↻ Muat ulang</button></div>${table(['Nama','Kelas','Jadwal','Progres','Sisa waktu','Pelanggaran'],d.live.map(x=>[esc(x.nama),esc(x.kelas),esc(x.jadwal),`<div class="mini-prog"><span style="width:${x.total?Math.round(x.terjawab/x.total*100):0}%"></span></div><span class="tiny">${x.terjawab}/${x.total}</span>`,`<span data-until="${x.selesaiMs-off}">${sisaText(x.selesaiMs-(Date.now()+off))}</span>`,x.pelanggaran?`<span class="pill off">${x.pelanggaran}×</span>`:'<span class="muted">0</span>']))}<p class="tiny muted">Diperbarui otomatis tiap 30 detik.</p></div>`:'';
+  const live=(d.live||[]).length?`<div id="dashLive" class="panel table-panel dash-block"><div class="list-head"><h3>Sedang ujian (${d.live.length})</h3><button class="btn light small-btn" onclick="refreshDashboard(true)">↻ Muat ulang</button></div>${table(['Nama','Kelas','Jadwal','Status','Progres','Sisa waktu','Pelanggaran'],d.live.map(x=>[esc(x.nama),esc(x.kelas),esc(x.jadwal),statusPill(x,off),`<div class="mini-prog"><span style="width:${x.total?Math.round(x.terjawab/x.total*100):0}%"></span></div><span class="tiny">${x.terjawab}/${x.total}</span>`,`<span data-until="${x.selesaiMs-off}">${sisaText(x.selesaiMs-(Date.now()+off))}</span>`,x.pelanggaran?`<span class="pill off">${x.pelanggaran}×</span>`:'<span class="muted">0</span>']))}<p class="tiny muted">Diperbarui otomatis tiap 30 detik.</p></div>`:'';
   const S=['0–9','10–19','20–29','30–39','40–49','50–59','60–69','70–79','80–89','90–100'];
   const H=(d.harian||[]).map(x=>{const [y,mo,da]=String(x.tanggal).slice(0,10).split('-').map(Number),t=new Date(y,mo-1,da);return {l:String(da),v:x.n,tip:t.toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long'})+': '+x.n+' ujian selesai'}});
   const charts=ada?`<div class="chart-grid">
@@ -1187,6 +1198,13 @@ function tokenBox(){return new Promise(res=>{openModal('Token ujian',`<form id="
   state.confirmRes=v=>{state.confirmRes=null;closeModal();res(v===false?null:v)};
   const f=$('tokForm');f.onsubmit=e=>{e.preventDefault();state.confirmRes(f.elements.tok.value.trim().toUpperCase())};setTimeout(()=>f.elements.tok.focus(),50)})}
 async function startExam(id){const token=await tokenBox();if(token===null)return;if(state.starting)return;state.starting=true;if(!(await camPrepare())){state.starting=false;return}const cd=countdownStart();try{let loaded=false;const req=call('apiStartExam',state.token,id,token||'').then(r=>{loaded=true;return r});const [ex]=await Promise.all([req,cd.done.then(()=>{if(!loaded)cd.wait()})]);state.exam=ex;saveExamInfo(id,token||'');state.questionIndex=0;state.stimShown=null;show('examView');renderQuestion();startTimer();cd.cancel();guardStart()}catch(e){cd.cancel();camStop();state.exam=null;toast(e.message)}finally{state.starting=false}}
+/* ---------- Heartbeat: sinyal "masih terhubung" dari siswa ke server tiap 30 detik selama ujian ---------- */
+const HB_MS=30000;
+function hbSend(){const ex=state.exam;if(!ex||guard.submitting||!state.token)return;call('apiHeartbeat',state.token,ex.sessionId).catch(()=>{})}
+function hbVis(){if(document.visibilityState==='visible')hbSend()}
+function hbStart(){hbStop();hbSend();state.hbTimer=setInterval(hbSend,HB_MS);document.addEventListener('visibilitychange',hbVis);window.addEventListener('online',hbSend)}
+function hbStop(){clearInterval(state.hbTimer);state.hbTimer=null;document.removeEventListener('visibilitychange',hbVis);window.removeEventListener('online',hbSend)}
+
 /* ---------- Hitung mundur 3, 2, 1, Mulai (berjalan langsung, soal dimuat bersamaan) ---------- */
 function countdownStart(){
   const box=$('countdown'),num=$('cdNum'),hint=$('cdHint');
@@ -1207,7 +1225,7 @@ function countdownStart(){
   })();
   return {done,cancel(){stop=true;clearTimeout(timer);box.classList.add('hidden');num.textContent=''},wait(){if(hint)hint.textContent='Menyiapkan soal...'}};
 }
-function startTimer(){clearInterval(state.timer);const ex=state.exam;const off=(ex.serverNow||Date.now())-Date.now();const end=ex.started+ex.duration*60000;function tick(){state.remaining=Math.max(0,Math.ceil((end-(Date.now()+off))/1000));$('timer').textContent=String(Math.floor(state.remaining/60)).padStart(2,'0')+':'+String(state.remaining%60).padStart(2,'0');if(state.remaining<=0){clearInterval(state.timer);submitExam(true)}}tick();state.timer=setInterval(tick,1000)}
+function startTimer(){clearInterval(state.timer);hbStart();const ex=state.exam;const off=(ex.serverNow||Date.now())-Date.now();const end=ex.started+ex.duration*60000;function tick(){state.remaining=Math.max(0,Math.ceil((end-(Date.now()+off))/1000));$('timer').textContent=String(Math.floor(state.remaining/60)).padStart(2,'0')+':'+String(state.remaining%60).padStart(2,'0');if(state.remaining<=0){clearInterval(state.timer);submitExam(true)}}tick();state.timer=setInterval(tick,1000)}
 function isAnswered(q){return q.tipe==='PGK'?(q.jawaban||[]).length>0:q.tipe==='BS'?Object.keys(q.jawaban||{}).length>0:!!q.jawaban}
 /* Tombol jadi "Selesaikan Ujian" jika soal ini satu-satunya yang belum terjawab (atau semua sudah terjawab dan ini soal terakhir). */
 function finishMode(){
@@ -1304,7 +1322,7 @@ function guardStart(){
   const aturan=`Jangan berpindah tab, membuka aplikasi lain, atau ${guard.fs?'keluar dari layar penuh':'meninggalkan halaman ini'}. Setiap pelanggaran dicatat${guard.maks?` dan pada pelanggaran ke-${guard.maks} ujian otomatis dikumpulkan`:''}.`;
   if(guard.fs&&!fsEl()&&!guard.camNeed)showGuard('Mode ujian',aturan,'Masuk layar penuh & mulai');
 }
-function guardStop(){clearExamInfo();camStop();guard.on=false;guard.fs=false;$('guard').classList.add('hidden');plgBadge(true);exitFs()}
+function guardStop(){hbStop();clearExamInfo();camStop();guard.on=false;guard.fs=false;$('guard').classList.add('hidden');plgBadge(true);exitFs()}
 function showGuard(title,text,btn){$('guardTitle').textContent=title;$('guardText').textContent=text;$('guardBtn').textContent=btn;$('guard').classList.remove('hidden')}
 $('guardBtn').onclick=async()=>{
   if(guard.camNeed){const ok=await camStart();if(!ok){toast(camMsg());return}guard.camNeed=false}
