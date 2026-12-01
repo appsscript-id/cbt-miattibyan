@@ -617,3 +617,89 @@ html[data-theme="violet"] .sd-exam,html[data-theme="violet"] .sd-empty{border-ra
   .sd-r1,.sd-exams,.sd-empty,.sd-history,.sd-side{grid-column:1;grid-row:auto}
   .sd-side{order:-1}
 }
+
+/* =====================================================================
+   Tampilan ujian v3: lebih ringkas & rapi.
+   - Ukuran dasar huruf diperkecil (tetap bisa diperbesar lewat A+)
+   - Header, kartu soal, pilihan jawaban dan navigasi dibuat lebih padat
+   - Panel kanan (kamera + navigasi) muat dalam satu layar, tanpa scroll
+   ===================================================================== */
+#examView{font-size:calc(clamp(13px,.25vw + 10px,16px)*var(--z))}
+
+/* header */
+#examView .exam-header{padding:.55em 2vw;gap:1em}
+#examView .eh-brand b{font-size:1.05em}
+#examView .exam-mid{max-width:26em}
+#examView .em-text{font-size:.82em;margin-bottom:.3em}
+#examView .em-text b{font-size:1.05em}
+#examView .em-bar{height:.45em}
+#examView .timer{font-size:1.3em;padding:.2em .65em}
+#examView .fs-ctl button{padding:.4em .7em;font-size:.85em}
+
+/* kartu soal */
+#examView .question-meta{font-size:.85em}
+#examView #questionCount{padding:.3em .85em}
+#examView .question-text{font-size:1.2em;line-height:1.5;margin:.9em 0 1em}
+#examView .stim-title{font-size:1em}
+#examView .stim-text{font-size:.98em;line-height:1.7}
+#examView .options{gap:.6em}
+#examView .option{padding:.7em .95em;border-width:1.5px;border-radius:.8em;gap:.85em;font-size:1em;line-height:1.45}
+#examView .option-key{height:1.9em;width:1.9em;flex:0 0 1.9em;border-radius:.55em;font-size:.95em}
+#examView .bs-row{padding:.7em .95em;font-size:1em;border-width:1.5px}
+#examView .bs-btns button{padding:.45em 1.1em;min-width:5em;border-width:1.5px}
+#examView .btn{padding:.65em 1.3em;border-radius:.7em;font-size:.95em}
+#examView #nextBtn{min-width:8em}
+#examView .kbd-hint{margin:.9em 0 0;font-size:.74em}
+
+/* navigasi */
+#examView .question-nav h3{font-size:1em;margin:0 0 .6em}
+.nav-summary{gap:.4em;margin:0 0 .8em}
+.nav-summary div{padding:.4em .2em}
+.nav-summary b{font-size:1.2em}
+.nav-summary span{font-size:.72em}
+#examView .number-grid{gap:.4em}
+#examView .number-btn{font-size:.9em;border-width:1.5px;border-radius:.5em}
+#examView .number-btn.current{outline-width:2px;outline-offset:1px}
+#examView .legend{font-size:.76em;margin:.8em 0;gap:.35em .9em}
+#examView .question-nav .btn.danger{margin-top:.4em}
+
+@media(min-width:901px){
+  #examView .exam-layout{
+    max-width:min(1240px,96vw);
+    margin:1.1em auto 1.5em;
+    grid-template-columns:minmax(0,1fr) clamp(270px,22vw,330px);
+    gap:1.1em
+  }
+  #examView .question-panel{
+    padding:1.5em 1.8em;
+    border-radius:1em;
+    min-height:calc(100vh - 6.2em)
+  }
+  #examView .question-actions{padding-top:1.2em}
+  #examView .stimulus{max-height:44vh}
+  /* panel kanan: selalu muat di layar, scroll hanya bila layar sangat pendek */
+  #examView .question-nav{
+    top:4.4em;
+    padding:1em;
+    border-radius:1em;
+    max-height:calc(100vh - 5.4em);
+    overflow-y:auto;
+    scrollbar-width:thin
+  }
+  .question-nav .cam-box{aspect-ratio:16/10;margin:0 0 .8em;border-radius:.8em}
+  #examView .number-grid{grid-template-columns:repeat(6,1fr)}
+  #examView .number-btn{aspect-ratio:1/.9}
+}
+
+/* layar pendek (laptop 768px): rapatkan lagi */
+@media(min-width:901px) and (max-height:800px){
+  .question-nav .cam-box{aspect-ratio:2/1}
+  #examView .number-btn{aspect-ratio:1/.8}
+  #examView .legend{margin:.5em 0}
+}
+
+/* tablet & HP */
+@media(max-width:900px){
+  #examView .question-text{font-size:1.15em}
+  #examView .option{font-size:1em}
+}
