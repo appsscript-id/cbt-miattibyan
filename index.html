@@ -6,7 +6,7 @@
   <title>CBT TKA SD</title>
   <script>try{var t=localStorage.getItem("cbt_tema");if(t&&t!=="biru")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
-  <link rel="stylesheet" href="style.css?v=1.6.6">
+  <link rel="stylesheet" href="style.css?v=1.7.0">
 </head>
 <body>
   <div id="toast" class="toast"></div>
@@ -89,7 +89,14 @@
     </section>
 
     <section id="examView" class="hidden">
-      <header class="exam-header"><div><b data-school-name-exam>CBT TKA SD</b><small id="examSubject">Ujian berlangsung</small></div><div class="exam-right"><span id="plgBadge" class="plg-badge hidden"></span><div class="timer" id="timer">00:00</div></div></header>
+      <header class="exam-header">
+        <div class="eh-brand"><b data-school-name-exam>CBT TKA SD</b><small id="examSubject">Ujian berlangsung</small></div>
+        <div class="exam-mid" aria-live="polite"><div class="em-text"><b id="emAns">0</b> dari <span id="emTot">0</span> soal terjawab</div><div class="em-bar"><span id="emBar"></span></div></div>
+        <div class="exam-right">
+          <div class="fs-ctl" role="group" aria-label="Ukuran teks"><button type="button" id="fsDown" title="Perkecil teks" aria-label="Perkecil teks">A&minus;</button><button type="button" id="fsUp" title="Perbesar teks" aria-label="Perbesar teks">A+</button></div>
+          <span id="plgBadge" class="plg-badge hidden"></span><div class="timer" id="timer" title="Sisa waktu">00:00</div>
+        </div>
+      </header>
       <div class="exam-layout">
         <article class="panel question-panel">
           <div class="question-meta"><span id="questionCount">Soal 1</span><span id="saveState" class="save-state">Jawaban tersimpan</span></div>
@@ -98,8 +105,9 @@
           <div id="questionText" class="question-text"></div><img id="questionImage" class="question-image hidden" alt="">
           <div id="options" class="options"></div>
           <div class="question-actions"><button id="markBtn" class="btn light">☆ Tandai ragu-ragu</button><div><button id="prevBtn" class="btn light">Sebelumnya</button> <button id="nextBtn" class="btn primary">Berikutnya</button></div></div>
+          <p class="kbd-hint">Pintasan: ← → pindah soal · A–E pilih jawaban · R tandai ragu-ragu</p>
         </article>
-        <aside class="panel question-nav"><h3>Navigasi soal</h3><div id="numberGrid" class="number-grid"></div><div class="legend"><span><i class="legend-dot answered"></i> Terjawab</span><span><i class="legend-dot marked"></i> Ragu-ragu</span><span><i class="legend-dot"></i> Kosong</span></div><button id="submitExam" class="btn danger full">Selesaikan ujian</button></aside>
+        <aside class="panel question-nav"><h3>Navigasi soal</h3><div id="navSummary" class="nav-summary"></div><div id="numberGrid" class="number-grid"></div><div class="legend"><span><i class="legend-dot answered"></i> Terjawab</span><span><i class="legend-dot marked"></i> Ragu-ragu</span><span><i class="legend-dot"></i> Kosong</span></div><button id="submitExam" class="btn danger full">Selesaikan ujian</button></aside>
       </div>
     </section>
   </main>
@@ -131,6 +139,6 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
-  <script src="app.js?v=1.6.6"></script>
+  <script src="app.js?v=1.7.0"></script>
 </body>
 </html>
