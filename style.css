@@ -618,11 +618,41 @@ html[data-theme="violet"] .sd-exam,html[data-theme="violet"] .sd-empty{border-ra
   .sd-side{order:-1}
 }
 
-/* ===== Ujian: kartu soal (kiri) & kartu navigasi (kanan) tingginya disamakan ===== */
+/* =====================================================================
+   Ujian: pas satu layar (tanpa scroll halaman), kartu kiri & kanan sama tinggi.
+   Ukuran huruf mengikuti lebar DAN tinggi layar; tombol A− / A+ tetap berfungsi.
+   Berlaku untuk laptop/PC (lebar > 900px). HP & tablet tidak berubah.
+   ===================================================================== */
+#examView{font-size:calc(min(clamp(13px,.36vw + 9.6px,18px),calc(1.45vh + 4.5px))*var(--z))}
+
 @media(min-width:901px){
-  #examView .exam-layout{align-items:stretch}
-  #examView .question-panel{min-height:calc(100vh - 8em)}
-  #examView .question-nav{position:static;display:flex;flex-direction:column}
-  #examView .question-nav .btn.danger{margin-top:auto}
-  #examView .question-nav .legend{margin-bottom:1.4em}
+  #examView:not(.hidden){height:100vh;height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+  #examView .exam-header{flex:none;padding:.6em 2.2vw}
+  #examView .timer{font-size:1.4em}
+
+  #examView .exam-layout{
+    flex:1;min-height:0;width:100%;
+    margin:1em auto;
+    grid-template-columns:minmax(0,1fr) clamp(280px,22vw,380px);
+    grid-template-rows:minmax(0,1fr);
+    align-items:stretch;gap:1.2em
+  }
+
+  /* kartu kiri: isi bisa digulir di dalam kartu bila soal sangat panjang */
+  #examView .question-panel{min-height:0;padding:1.5em 1.9em;overflow-y:auto;scrollbar-width:thin}
+  #examView .question-text{font-size:1.3em;margin:.9em 0 1.1em}
+  #examView .option{padding:.8em 1em;font-size:1.04em}
+  #examView .question-actions{padding-top:1.2em}
+  #examView .stimulus{max-height:34vh}
+  #examView .kbd-hint{margin-top:.8em}
+
+  /* kartu kanan: kamera + navigasi disesuaikan tinggi layar */
+  #examView .question-nav{position:static;min-height:0;padding:1.1em;display:flex;flex-direction:column;overflow-y:auto;scrollbar-width:thin}
+  #examView .question-nav .cam-box{aspect-ratio:auto;height:clamp(7em,19vh,16em);flex:none;margin:0 0 .9em}
+  #examView .question-nav h3{margin:0 0 .6em}
+  .nav-summary{margin:0 0 .9em}
+  #examView .number-grid{gap:.4em;flex:none}
+  #examView .number-btn{aspect-ratio:auto;height:clamp(1.9em,4.2vh,2.8em)}
+  #examView .legend{margin:.8em 0 1em}
+  #examView .question-nav .btn.danger{margin-top:auto;flex:none}
 }
