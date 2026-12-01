@@ -566,3 +566,32 @@ html[data-theme="violet"] .sd-exam,html[data-theme="violet"] .sd-empty{border-ra
   .sd-stat{padding:13px}.sd-stat strong{font-size:24px}
   .sd-exams{grid-template-columns:1fr}
 }
+
+/* ===== Perapian dashboard siswa ===== */
+.student-top .side-brand{padding:0}
+.sd-exams{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}
+.sd-exams:has(.sd-exam:only-child){grid-template-columns:minmax(250px,380px)}
+.sd-history .table-wrap{margin:0}
+.sd-history .data-table{table-layout:fixed}
+.sd-history .data-table th:nth-child(1){width:28%}
+.sd-history .data-table th:nth-child(2),.sd-history .data-table th:nth-child(3){width:11%}
+.sd-history .data-table th:nth-child(4){width:13%}
+.sd-history .data-table th:nth-child(5){width:21%}
+.sd-history .data-table th:nth-child(6){width:16%}
+.sd-history .data-table th:first-child,.sd-history .data-table td:first-child{padding-left:16px}
+.sd-history .data-table thead th:first-child{border-radius:10px 0 0 10px}
+.sd-history .data-table thead th:last-child{border-radius:0 10px 10px 0}
+.sd-side{display:grid;gap:16px}
+.sd-prog{padding:22px}
+.sd-prog h3{margin:0 0 14px;font-size:16px}
+.sd-prog-num{display:flex;align-items:baseline;gap:8px}
+.sd-prog-num strong{font-size:32px;line-height:1;letter-spacing:-.5px;color:var(--blue)}
+.sd-prog-num span{color:var(--muted);font-size:13px}
+.sd-bar{height:8px;border-radius:8px;background:#e9eef7;margin:14px 0 16px;overflow:hidden}
+.sd-bar span{display:block;height:100%;border-radius:8px;background:var(--blue)}
+.sd-next{padding:12px 14px;border-radius:12px;background:#f5f7fc}
+.sd-next small{display:block;color:var(--muted);font-size:11px}
+.sd-next b{display:block;margin-top:2px;font-size:13px}
+.sd-next.ok{background:#eaf7f1;color:#13815d}
+@media(max-width:1000px){.sd-side{order:-1;grid-template-columns:1fr}}
+@media(max-width:700px){.sd-history .data-table{table-layout:auto}}
