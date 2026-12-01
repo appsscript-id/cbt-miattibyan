@@ -215,7 +215,7 @@ async function adminPage(page,force){
   const names={dashboard:'Dashboard',students:'Data Siswa',classes:'Data Kelas',questions:'Bank Soal',stimulus:'Teks Bacaan',packages:'Paket Ujian',schedules:'Jadwal Ujian',results:'Hasil Ujian',cards:'Kartu Peserta',settings:'Pengaturan',account:'Akun Admin'};
   $('pageTitle').textContent=names[page]||'Dashboard';
   try{
-    const PD={students:['siswa','kelas'],classes:['kelas'],questions:['soal','opsi','stimulus'],stimulus:['stimulus','soal'],packages:['paket','soal','stimulus'],schedules:['paket','jadwal'],results:['jadwal','kelas'],cards:['kelas','siswa']};
+    const PD={dashboard:['siswa','kelas','jadwal','paket'],students:['siswa','kelas'],classes:['kelas'],questions:['soal','opsi','stimulus'],stimulus:['stimulus','soal'],packages:['paket','soal','stimulus'],schedules:['paket','jadwal'],results:['jadwal','kelas','siswa','paket'],cards:['kelas','siswa']};
     const tk=state.navTicket=(state.navTicket||0)+1;clearInterval(state.dashTimer);
     if(force||!state.adminData)state.adminData={};
     if(page==='dashboard'&&!state.dash)$('adminContent').innerHTML='<div class="empty">Memuat data...</div>';
@@ -249,10 +249,180 @@ function chartHBars(items,max){
   return `<div class="hchart">${items.map(x=>`<div class="hrow" data-tip="${esc(x.tip||'')}"><span class="hlab">${esc(x.l)}</span><span class="htrack"><span class="hbar" style="width:${Math.max(1,x.v/(max||100)*100)}%"></span></span><b class="hval">${x.v}</b></div>`).join('')}</div>`;
 }
 function sisaText(ms){if(ms<=0)return '<span class="pill off">habis</span>';const m=Math.floor(ms/60000),d=Math.floor(ms%60000/1000);return `${m}:${String(d).padStart(2,'0')}`}
+/* ---------- Dashboard: sapaan, kartu ujian berlangsung, belum selesai & susulan, berita acara ---------- */
+const normKey=(n,k)=>String(n||'').trim().toLowerCase()+'|'+String(k||'').trim().toLowerCase();
+const pad2=n=>String(n).padStart(2,'0');
+function hms(ms){ms=Math.max(0,Math.floor(ms/1000));return pad2(Math.floor(ms/3600))+':'+pad2(Math.floor(ms%3600/60))+':'+pad2(ms%60)}
+function clockNow(){const n=new Date();return{d:n.toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'}),t:pad2(n.getHours())+':'+pad2(n.getMinutes())+':'+pad2(n.getSeconds())}}
+function greetText(){const h=new Date().getHours();return h<4?'Selamat malam':h<11?'Selamat pagi':h<15?'Selamat siang':h<18?'Selamat sore':'Selamat malam'}
+function helloHtml(d){
+  const c=clockNow(),n=(d.jadwalAktif||[]).length,nm=($('adminName')||{}).textContent||'Administrator';
+  return `<div class="dash-hello"><div class="dh-text"><h3>${greetText()}, ${esc(nm)} 👋</h3><p>Selamat datang di panel CBT. Kelola ujian dan pantau aktivitas peserta dengan mudah.</p><span class="dh-status${n?' on':''}"><i></i>${n?n+' ujian sedang berlangsung':'Tidak ada ujian yang sedang berlangsung'}</span></div><div class="dh-clock"><b id="dhTime">${c.t}</b><span id="dhDate">${esc(c.d)}</span></div></div>`;
+}
+/* Status peserta: Aktif / Idle / Offline. Offline hanya bisa dipastikan bila server mengirim waktu aktivitas terakhir. */
+const liveTs=x=>x.terakhir||x.lastSeen||x.terakhirAktif||x.updatedAt||x.aktifTerakhir||'';
+function trackLive(d){
+  const now=Date.now(),A=state.dashAct=state.dashAct||{},seen={};
+  (d.live||[]).forEach(x=>{const k=normKey(x.nama,x.kelas)+'|'+x.jadwal;seen[k]=1;const a=A[k];if(!a||a.t!==x.terjawab)A[k]={t:x.terjawab,since:now}});
+  Object.keys(A).forEach(k=>{if(!seen[k])delete A[k]});
+}
+function liveState(x){
+  const ts=liveTs(x);
+  if(ts){const age=Date.now()-new Date(ts).getTime();if(!isNaN(age))return age>5*60000?'offline':age>2*60000?'idle':'aktif'}
+  const a=(state.dashAct||{})[normKey(x.nama,x.kelas)+'|'+x.jadwal];
+  return a&&Date.now()-a.since>3*60000?'idle':'aktif';
+}
+function findJadwal(x){const J=(state.adminData||{}).jadwal||[];return J.find(r=>(x.id&&r.JadwalID===x.id)||(x.JadwalID&&r.JadwalID===x.JadwalID))||J.find(r=>r.NamaJadwal===(x.nama||x.NamaJadwal))||null}
+function activeStudents(){return((state.adminData||{}).siswa||[]).filter(s=>s.Status!=='NONAKTIF')}
+/* Hasil (siswa yang sudah selesai) per jadwal, dengan cache singkat */
+async function jadwalResults(jid,force,ttl){
+  const C=state.jrCache=state.jrCache||{},c=C[jid];
+  if(c&&!force&&Date.now()-c.t<(ttl||25000))return c.rows;
+  let rows=[];
+  for(let i=0;i<40;i++){
+    const r=await call('apiHasilPage',state.token,100,rows.length,{jadwalId:jid,kelasId:''});
+    if(!r||!r.rows||!r.rows.length)break;
+    rows=rows.concat(r.rows);if(rows.length>=(r.total||0))break;
+  }
+  C[jid]={t:Date.now(),rows};return rows;
+}
+/* Status tiap siswa aktif untuk satu jadwal: selesai / mengerjakan / belum */
+function rosterOf(j,rows,live){
+  const ad=state.adminData||{},kn=id=>((ad.kelas||[]).find(k=>k.KelasID===id)||{}).NamaKelas||'-';
+  const byId={},byKey={};
+  (rows||[]).forEach(r=>{if(r.SiswaID)byId[r.SiswaID]=r;byKey[normKey(r.namaSiswa,r.namaKelas)]=r});
+  const lv={};(live||[]).filter(l=>l.jadwal===j.NamaJadwal).forEach(l=>{lv[normKey(l.nama,l.kelas)]=l});
+  const c={selesai:0,mengerjakan:0,belum:0};
+  const list=activeStudents().map(s=>{
+    const kelas=kn(s.KelasID),kk=normKey(s.NamaSiswa,kelas),row=byId[s.SiswaID]||byKey[kk]||null,l=lv[kk]||null;
+    const st=row?'selesai':l?'mengerjakan':'belum';c[st]++;
+    return{s,kelas,st,row,live:l};
+  }).sort((a,b)=>a.kelas.localeCompare(b.kelas)||String(a.s.NamaSiswa).localeCompare(String(b.s.NamaSiswa)));
+  return{list,c};
+}
+function liveCardHtml(d,x,off){
+  const j=findJadwal(x),ad=state.adminData||{},P=activeStudents().length;
+  const paket=j?((ad.paket||[]).find(p=>p.PaketID===j.PaketID)||{}):{};
+  const live=(d.live||[]).filter(l=>l.jadwal===x.nama),cnt={aktif:0,idle:0,offline:0};
+  live.forEach(l=>cnt[liveState(l)]++);
+  const cache=j&&(state.jrCache||{})[j.JadwalID],R=cache?rosterOf(j,cache.rows,d.live):null;
+  const sel=R?R.c.selesai:null,pctLive=live.reduce((a,l)=>a+(l.total?l.terjawab/l.total*100:0),0);
+  const avg=P?Math.min(100,Math.round(((sel||0)*100+pctLive)/P)):0;
+  const hasOff=live.some(l=>liveTs(l)),pc=n=>P?Math.round(n/P*100)+'%':'0%';
+  const tile=(cls,n,lab,sub,tip)=>`<div class="lc-cnt ${cls}" title="${esc(tip||'')}"><b>${n}</b><span>${lab}</span><small>${sub}</small></div>`;
+  const endMs=new Date(x.selesai).getTime()-off,id=j?esc(j.JadwalID):'';
+  return `<div class="panel live-card"><div class="lc-main"><span class="lc-badge"><i></i>UJIAN SEDANG BERLANGSUNG</span><h3>${esc(x.nama)}</h3>
+    <p class="muted tiny">👥 ${P} peserta · ⏱ ${esc(paket.DurasiMenit||'-')} menit${paket.MataPelajaran?' · '+esc(paket.MataPelajaran):''}</p>
+    <div class="lc-prog"><span class="tiny muted">PROGRES RATA-RATA PESERTA</span><div class="lc-bar"><span style="width:${avg}%"></span></div><b>${avg}%</b></div>
+    <div class="lc-actions"><button type="button" class="btn primary small-btn" onclick="monitorNow()">● Monitor sekarang</button>${j?`<button type="button" class="btn light small-btn" onclick="detailUjian('${id}')">Lihat detail ujian →</button><button type="button" class="btn light small-btn" onclick="beritaAcara('${id}')">🖨 Berita acara</button>`:''}</div></div>
+    <div class="lc-side"><div class="lc-time"><span class="tiny muted">WAKTU TERSISA</span><b data-until-hms="${endMs}">${hms(endMs-Date.now())}</b></div>
+    <div class="lc-cnts">${tile('c-ok',cnt.aktif,'Aktif',pc(cnt.aktif),'Sedang mengerjakan dan aktif')}${tile('c-idle',cnt.idle,'Idle',pc(cnt.idle),'Tidak ada jawaban baru lebih dari 3 menit (dihitung selama dashboard terbuka)')}${tile('c-off',hasOff?cnt.offline:'–','Offline',hasOff?pc(cnt.offline):'',hasOff?'Tidak ada aktivitas lebih dari 5 menit':'Perlu data "terakhir aktif" dari server')}${tile('c-done',sel===null?'…':sel,'Selesai',sel===null?'':pc(sel),'Sudah mengumpulkan ujian')}</div></div></div>`;
+}
+function paintLiveCards(d){
+  const box=$('dashLiveCards');if(!box)return;
+  const off=(d.serverNow||Date.now())-Date.now();
+  box.innerHTML=(d.jadwalAktif||[]).slice(0,3).map(x=>liveCardHtml(d,x,off)).join('');
+}
+function monitorNow(){const el=$('dashLive');if(el)el.scrollIntoView({behavior:'smooth',block:'start'});else toast('Belum ada peserta yang sedang mengerjakan.')}
+function detailUjian(id){state.hasilFilter={jadwalId:id,kelasId:''};adminPage('results')}
+function paintBelum(d){
+  const box=$('dashBelum');if(!box)return;
+  d=d||state.dash||{};const ad=state.adminData||{};
+  const J=(ad.jadwal||[]).filter(j=>j.Status!=='NONAKTIF').sort((a,b)=>new Date(b.TanggalMulai)-new Date(a.TanggalMulai));
+  if(!J.length){box.innerHTML='';return}
+  const act=(d.jadwalAktif||[]).map(findJadwal).filter(Boolean),now=Date.now();
+  const j=J.find(r=>r.JadwalID===state.dashJadwal)||act[0]||J.find(r=>new Date(r.TanggalSelesai)<now)||J[0];
+  state.dashJadwal=j.JadwalID;
+  const ended=new Date(j.TanggalSelesai)<now,ongoing=new Date(j.TanggalMulai)<=now&&!ended;
+  const cache=(state.jrCache||{})[j.JadwalID];
+  const opts=J.map(r=>opt(r.JadwalID,r.NamaJadwal,r.JadwalID===j.JadwalID)).join('');
+  const head=(t,extra='')=>`<div class="list-head"><h3>${t}</h3><div class="inline-field"><select id="dbJadwal" style="max-width:260px">${opts}</select>${extra}</div></div>`;
+  if(!cache){
+    box.innerHTML=`<div class="panel table-panel dash-block">${head('Siswa belum selesai &amp; susulan')}<div class="empty">Memuat data...</div></div>`;
+    $('dbJadwal').onchange=e=>{state.dashJadwal=e.target.value;paintBelum(d);enrichDashboard(d)};
+    return;
+  }
+  const R=rosterOf(j,cache.rows,d.live),sisa=R.list.filter(x=>x.st!=='selesai');
+  const lab=x=>x.st==='mengerjakan'?'<span class="pill info">Mengerjakan</span>':(ended?'<span class="pill off">Susulan</span>':'<span class="pill grey">Belum mulai</span>');
+  const prog=x=>x.live&&x.live.total?`<div class="mini-prog"><span style="width:${Math.round(x.live.terjawab/x.live.total*100)}%"></span></div><span class="tiny">${x.live.terjawab}/${x.live.total}</span>`:'<span class="muted">-</span>';
+  const title=ended?'Daftar susulan':ongoing?'Siswa belum selesai':'Siswa belum mengerjakan';
+  const btns=`<button type="button" class="btn light small-btn" id="dbExcel"${sisa.length?'':' disabled'}>⬇ Excel</button><button type="button" class="btn light small-btn" onclick="beritaAcara('${esc(j.JadwalID)}')">🖨 Berita acara</button>`;
+  box.innerHTML=`<div class="panel table-panel dash-block">${head(title,btns)}
+    <div class="bl-sum"><span class="pill">${R.list.length} peserta</span><span class="pill info">${R.c.selesai} selesai</span><span class="pill grey">${R.c.mengerjakan} mengerjakan</span><span class="pill ${ended&&R.c.belum?'off':'grey'}">${R.c.belum} ${ended?'perlu susulan':'belum mulai'}</span></div>
+    ${sisa.length?`<div class="bl-scroll">${table(['No','Nama siswa','Kelas','Status','Progres'],sisa.map((x,i)=>[i+1,esc(x.s.NamaSiswa),esc(x.kelas),lab(x),prog(x)]))}</div>`:'<div class="empty">✓ Semua siswa sudah menyelesaikan ujian ini.</div>'}</div>`;
+  $('dbJadwal').onchange=e=>{state.dashJadwal=e.target.value;paintBelum(d);enrichDashboard(d)};
+  const xb=$('dbExcel');if(xb)xb.onclick=()=>downloadTable((ended?'susulan_':'belum_selesai_')+String(j.NamaJadwal).replace(/[^\w-]+/g,'_'),[['No','Nama','NISN','Kelas','Username','Status'],...sisa.map((x,i)=>[i+1,x.s.NamaSiswa,x.s.NISN||'',x.kelas,x.s.Username,x.st==='mengerjakan'?'Mengerjakan':(ended?'Susulan':'Belum mulai')])]);
+}
+async function enrichDashboard(d){
+  const tk=state.navTicket;d=d||state.dash;if(!d)return;
+  const ids={};(d.jadwalAktif||[]).forEach(x=>{const j=findJadwal(x);if(j)ids[j.JadwalID]=25000});
+  if(state.dashJadwal&&!(state.dashJadwal in ids))ids[state.dashJadwal]=ids[state.dashJadwal]||120000;
+  try{await Promise.all(Object.keys(ids).map(id=>jadwalResults(id,false,ids[id])))}catch(e){return}
+  if(tk!==state.navTicket||!$('dashLiveCards'))return;
+  paintLiveCards(d);paintBelum(d);
+}
+async function ensureAdminKeys(keys){
+  const ad=state.adminData=state.adminData||{},need=keys.filter(k=>!(k in ad));
+  if(need.length){const r=await call('apiGetAdminData',state.token,need);if(r)Object.assign(ad,r)}
+  return ad;
+}
+/* ---------- Berita acara pelaksanaan ujian (cetak) ---------- */
+function printHtmlA4(html){
+  const pa=$('printArea');pa.innerHTML=html;
+  let ps=$('pageSizeStyle');if(!ps){ps=document.createElement('style');ps.id='pageSizeStyle';document.head.appendChild(ps)}
+  ps.textContent='@media print{@page{size:A4 portrait;margin:15mm}}';
+  const imgs=[...pa.querySelectorAll('img')];
+  Promise.all(imgs.map(i=>i.complete?1:new Promise(r=>{i.onload=i.onerror=r;setTimeout(r,2500)}))).then(()=>window.print());
+}
+async function beritaAcara(jid){
+  try{
+    jid=jid||(state.hasilFilter||{}).jadwalId;
+    if(!jid){toast('Pilih jadwal terlebih dahulu.');return}
+    toast('Menyiapkan berita acara...');
+    const ad=await ensureAdminKeys(['siswa','kelas','jadwal','paket']);
+    const j=(ad.jadwal||[]).find(r=>r.JadwalID===jid);if(!j){toast('Jadwal tidak ditemukan.');return}
+    const [rows,st]=await Promise.all([jadwalResults(jid,true),call('apiGetSettings',state.token).catch(()=>({}))]);
+    const S=state.sekolah||{},set=st||{},R=rosterOf(j,rows,(state.dash&&state.dash.live)||[]);
+    const paket=(ad.paket||[]).find(p=>p.PaketID===j.PaketID)||{};
+    const nama=set.NAMA_SEKOLAH&&set.NAMA_SEKOLAH!=='Nama Sekolah'?set.NAMA_SEKOLAH:(S.namaSekolah||'Nama Sekolah');
+    const alamat=set.ALAMAT_SEKOLAH||S.alamat||'',npsn=set.NPSN||S.npsn||'',ta=set.TAHUN_AJARAN||S.tahunAjaran||'',kota=set.KOTA||'';
+    const logo=set.LOGO_URL||S.logo||'';
+    const mu=new Date(j.TanggalMulai),se=new Date(j.TanggalSelesai);
+    const dt=(d,o)=>isNaN(d)?'-':d.toLocaleDateString('id-ID',o);
+    const tm=d=>isNaN(d)?'-':pad2(d.getHours())+'.'+pad2(d.getMinutes());
+    const hari=dt(mu,{weekday:'long'}),tgl=dt(mu,{day:'numeric',month:'long',year:'numeric'});
+    const hadirN=R.c.selesai+R.c.mengerjakan,tdk=R.list.filter(x=>x.st==='belum');
+    const nilai=rows.map(r=>Number(r.Nilai)).filter(n=>!isNaN(n)),sum=nilai.reduce((a,b)=>a+b,0);
+    const rata=nilai.length?(sum/nilai.length).toFixed(1):'-',mx=nilai.length?Math.max(...nilai):'-',mn=nilai.length?Math.min(...nilai):'-';
+    const plg=rows.reduce((a,r)=>a+(Number(r.Pelanggaran)||0),0),plgSiswa=rows.filter(r=>Number(r.Pelanggaran)>0).length;
+    const per={};R.list.forEach(x=>{const o=per[x.kelas]=per[x.kelas]||{t:0,s:0,m:0,b:0};o.t++;if(x.st==='selesai')o.s++;else if(x.st==='mengerjakan')o.m++;else o.b++});
+    const kelasRows=Object.keys(per).sort().map(k=>`<tr><td>${esc(k)}</td><td class="c">${per[k].t}</td><td class="c">${per[k].s}</td><td class="c">${per[k].m}</td><td class="c">${per[k].b}</td></tr>`).join('');
+    const stLab=x=>x.st==='selesai'?'Selesai':x.st==='mengerjakan'?'Belum selesai':'Tidak hadir';
+    const kop=`<div class="ba-kop">${logo?`<img src="${esc(driveUrl(logo))}" alt="">`:''}<div><b>${esc(nama.toUpperCase())}</b>${alamat?`<div>${esc(alamat)}</div>`:''}${npsn?`<div>NPSN: ${esc(npsn)}</div>`:''}</div></div>`;
+    const html=`<div class="ba-doc">${kop}
+      <h2>BERITA ACARA PELAKSANAAN UJIAN</h2><p class="ba-sub">${esc(j.NamaJadwal)}${ta?' · Tahun Ajaran '+esc(ta):''}</p>
+      <p>Pada hari ini <b>${esc(hari)}</b>, tanggal <b>${esc(tgl)}</b>, bertempat di <b>${esc(nama)}</b>, telah dilaksanakan <b>${esc(j.NamaJadwal)}</b>${paket.MataPelajaran?' mata pelajaran <b>'+esc(paket.MataPelajaran)+'</b>':''} dengan sistem <i>Computer Based Test</i> (CBT), mulai pukul <b>${tm(mu)}</b> sampai dengan pukul <b>${tm(se)}</b> WIB${paket.DurasiMenit?', durasi pengerjaan '+esc(paket.DurasiMenit)+' menit':''}${paket.JumlahSoal?', jumlah soal '+esc(paket.JumlahSoal)+' butir':''}.</p>
+      <h4>A. Rekapitulasi kehadiran peserta</h4>
+      <table class="ba-tab"><thead><tr><th>Kelas</th><th>Terdaftar</th><th>Selesai</th><th>Belum selesai</th><th>Tidak hadir</th></tr></thead><tbody>${kelasRows||'<tr><td colspan="5" class="c">-</td></tr>'}<tr class="tot"><td>Jumlah</td><td class="c">${R.list.length}</td><td class="c">${R.c.selesai}</td><td class="c">${R.c.mengerjakan}</td><td class="c">${R.c.belum}</td></tr></tbody></table>
+      <p>Jumlah peserta hadir <b>${hadirN}</b> dari <b>${R.list.length}</b> peserta terdaftar; peserta tidak hadir <b>${tdk.length}</b>.</p>
+      <h4>B. Ringkasan hasil</h4>
+      <table class="ba-tab ba-kv"><tbody><tr><td>Rata-rata nilai</td><td>${rata}</td></tr><tr><td>Nilai tertinggi</td><td>${mx}</td></tr><tr><td>Nilai terendah</td><td>${mn}</td></tr><tr><td>Pelanggaran tercatat</td><td>${plg} kali (${plgSiswa} siswa)</td></tr></tbody></table>
+      <h4>C. Peserta tidak hadir / belum mengerjakan</h4>
+      ${tdk.length?`<table class="ba-tab"><thead><tr><th style="width:36px">No</th><th>Nama</th><th>Kelas</th><th>Keterangan</th></tr></thead><tbody>${tdk.map((x,i)=>`<tr><td class="c">${i+1}</td><td>${esc(x.s.NamaSiswa)}</td><td>${esc(x.kelas)}</td><td></td></tr>`).join('')}</tbody></table>`:'<p>— Tidak ada —</p>'}
+      <h4>D. Catatan selama pelaksanaan ujian</h4><div class="ba-lines"><i></i><i></i><i></i><i></i></div>
+      <p>Demikian berita acara ini dibuat dengan sebenarnya untuk dipergunakan sebagaimana mestinya.</p>
+      <div class="ba-sign"><div><br>Pengawas Ujian<div class="ba-gap"></div>( ................................ )</div><div>${esc(kota?kota+', ':'')}${esc(tgl)}<br>Kepala Sekolah<div class="ba-gap"></div><b><u>${esc(set.KEPALA_SEKOLAH||'................................')}</u></b>${set.NIP_KEPALA?'<br>NIP. '+esc(set.NIP_KEPALA):''}</div></div>
+      <div class="ba-break"></div>${kop}<h3>Lampiran: Daftar peserta</h3><p class="ba-sub">${esc(j.NamaJadwal)}</p>
+      <table class="ba-tab"><thead><tr><th style="width:34px">No</th><th>Nama</th><th>Kelas</th><th>Status</th><th>Nilai</th><th>Pelanggaran</th></tr></thead><tbody>${R.list.map((x,i)=>`<tr><td class="c">${i+1}</td><td>${esc(x.s.NamaSiswa)}</td><td>${esc(x.kelas)}</td><td>${stLab(x)}</td><td class="c">${x.row?esc(x.row.Nilai):'-'}</td><td class="c">${x.row&&Number(x.row.Pelanggaran)?Number(x.row.Pelanggaran)+'×':'-'}</td></tr>`).join('')}</tbody></table></div>`;
+    printHtmlA4(html);
+  }catch(e){toast(e.message)}
+}
+
 function paintDashboard(d){
+  trackLive(d);
   const off=(d.serverNow||Date.now())-Date.now(),ada=d.totalHasil>0;
   const jad=(d.jadwalAktif||[]).length?`<div class="panel table-panel dash-block"><div class="list-head"><h3>Jadwal berlangsung</h3><span class="muted tiny">Bacakan token ini kepada peserta</span></div><div class="token-grid">${d.jadwalAktif.map(j=>`<div class="token-card"><div class="muted tiny">${esc(j.nama)}</div><div class="token-big">${esc(j.token||'—')}</div><div class="muted tiny">${j.token?'':'tanpa token · '}selesai ${dateText(j.selesai)}</div></div>`).join('')}</div></div>`:'';
-  const live=(d.live||[]).length?`<div class="panel table-panel dash-block"><div class="list-head"><h3>Sedang ujian (${d.live.length})</h3><button class="btn light small-btn" onclick="refreshDashboard(true)">↻ Muat ulang</button></div>${table(['Nama','Kelas','Jadwal','Progres','Sisa waktu','Pelanggaran'],d.live.map(x=>[esc(x.nama),esc(x.kelas),esc(x.jadwal),`<div class="mini-prog"><span style="width:${x.total?Math.round(x.terjawab/x.total*100):0}%"></span></div><span class="tiny">${x.terjawab}/${x.total}</span>`,`<span data-until="${x.selesaiMs-off}">${sisaText(x.selesaiMs-(Date.now()+off))}</span>`,x.pelanggaran?`<span class="pill off">${x.pelanggaran}×</span>`:'<span class="muted">0</span>']))}<p class="tiny muted">Diperbarui otomatis tiap 30 detik.</p></div>`:'';
+  const live=(d.live||[]).length?`<div id="dashLive" class="panel table-panel dash-block"><div class="list-head"><h3>Sedang ujian (${d.live.length})</h3><button class="btn light small-btn" onclick="refreshDashboard(true)">↻ Muat ulang</button></div>${table(['Nama','Kelas','Jadwal','Progres','Sisa waktu','Pelanggaran'],d.live.map(x=>[esc(x.nama),esc(x.kelas),esc(x.jadwal),`<div class="mini-prog"><span style="width:${x.total?Math.round(x.terjawab/x.total*100):0}%"></span></div><span class="tiny">${x.terjawab}/${x.total}</span>`,`<span data-until="${x.selesaiMs-off}">${sisaText(x.selesaiMs-(Date.now()+off))}</span>`,x.pelanggaran?`<span class="pill off">${x.pelanggaran}×</span>`:'<span class="muted">0</span>']))}<p class="tiny muted">Diperbarui otomatis tiap 30 detik.</p></div>`:'';
   const S=['0–9','10–19','20–29','30–39','40–49','50–59','60–69','70–79','80–89','90–100'];
   const H=(d.harian||[]).map(x=>{const [y,mo,da]=String(x.tanggal).slice(0,10).split('-').map(Number),t=new Date(y,mo-1,da);return {l:String(da),v:x.n,tip:t.toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long'})+': '+x.n+' ujian selesai'}});
   const charts=ada?`<div class="chart-grid">
@@ -261,7 +431,8 @@ function paintDashboard(d){
     <div class="panel table-panel"><h3>Rata-rata nilai per kelas</h3><p class="tiny muted chart-sub">Skala 0–100</p>${chartHBars((d.perKelas||[]).map(x=>({l:x.label,v:x.rata,tip:x.label+': rata-rata '+x.rata+' dari '+x.n+' hasil'})),100)}</div>
     <div class="panel table-panel"><h3>Rata-rata per mata pelajaran</h3><p class="tiny muted chart-sub">Rata-rata keseluruhan ${d.rata}</p><div class="mapel-tiles">${(d.perMapel||[]).map(x=>`<div class="mapel-tile"><span class="muted tiny">${esc(x.label)}</span><strong>${x.rata}</strong><span class="muted tiny">${x.n} hasil</span></div>`).join('')||'<div class="empty">Belum ada data.</div>'}</div></div>
   </div>`:'<div class="panel empty dash-block">Grafik akan muncul setelah ada siswa yang menyelesaikan ujian.</div>';
-  $('adminContent').innerHTML=`<div class="page-head"><div><h3>Ringkasan aktivitas</h3><p>Pantau data peserta dan pelaksanaan ujian sekolah.</p></div><button class="btn light small-btn" onclick="refreshDashboard(true)">↻ Muat ulang</button></div><div class="stats">${[['Total Siswa',d.siswa,'♙'],['Bank Soal',d.soal,'✎'],['Paket Ujian',d.paket,'▣'],['Sesi Berlangsung',d.sesiAktif,'◷']].map(x=>`<div class="panel stat"><span class="stat-icon">${x[2]}</span><span>${x[0]}</span><strong>${x[1]}</strong></div>`).join('')}</div>${jad}${live}${charts}<div class="panel table-panel dash-block"><h3>Hasil ujian terbaru</h3>${table(['Nama Siswa','Mata Pelajaran','Nilai','Waktu'],d.hasilTerbaru.map(x=>[esc(x.nama),esc(x.mapel),x.nilai,dateText(x.tanggal)]))}</div>`;
+  $('adminContent').innerHTML=`${helloHtml(d)}<div id="dashLiveCards"></div><div class="page-head"><div><h3>Ringkasan aktivitas</h3><p>Pantau data peserta dan pelaksanaan ujian sekolah.</p></div><button class="btn light small-btn" onclick="refreshDashboard(true)">↻ Muat ulang</button></div><div class="stats">${[['Total Siswa',d.siswa,'♙'],['Bank Soal',d.soal,'✎'],['Paket Ujian',d.paket,'▣'],['Sesi Berlangsung',d.sesiAktif,'◷']].map(x=>`<div class="panel stat"><span class="stat-icon">${x[2]}</span><span>${x[0]}</span><strong>${x[1]}</strong></div>`).join('')}</div>${jad}${live}<div id="dashBelum"></div>${charts}<div class="panel table-panel dash-block"><h3>Hasil ujian terbaru</h3>${table(['Nama Siswa','Mata Pelajaran','Nilai','Waktu'],d.hasilTerbaru.map(x=>[esc(x.nama),esc(x.mapel),x.nilai,dateText(x.tanggal)]))}</div>`;
+  paintLiveCards(d);paintBelum(d);enrichDashboard(d);
 }
 async function renderDashboard(tk){
   if(state.dash)paintDashboard(state.dash);
@@ -269,6 +440,8 @@ async function renderDashboard(tk){
   clearInterval(state.dashTimer);
   state.dashTimer=setInterval(()=>{if(tk!==state.navTicket||$('adminView').classList.contains('hidden')){clearInterval(state.dashTimer);return}
     document.querySelectorAll('[data-until]').forEach(el=>el.innerHTML=sisaText(Number(el.dataset.until)-Date.now()));
+    document.querySelectorAll('[data-until-hms]').forEach(el=>el.textContent=hms(Number(el.dataset.untilHms)-Date.now()));
+    const ck=$('dhTime');if(ck){const c=clockNow();ck.textContent=c.t;const cd=$('dhDate');if(cd)cd.textContent=c.d}
     if((state.dashTick=(state.dashTick||0)+1)%30===0)refreshDashboard(!!(state.dash&&state.dash.live&&state.dash.live.length),true);
   },1000);
 }
@@ -673,7 +846,7 @@ async function loadResults(reset){
 }
 function paintResults(){
   const h=state.hasil,ad=state.adminData||{},F=state.hasilFilter;
-  const filters=`<div class="panel form-panel filters"><div><label>Jadwal</label><select id="fJadwal">${opt('','Semua jadwal',!F.jadwalId)}${(ad.jadwal||[]).map(j=>opt(j.JadwalID,j.NamaJadwal,j.JadwalID===F.jadwalId)).join('')}</select></div><div><label>Kelas</label><select id="fKelas">${opt('','Semua kelas',!F.kelasId)}${(ad.kelas||[]).map(k=>opt(k.KelasID,k.NamaKelas,k.KelasID===F.kelasId)).join('')}</select></div><div class="filter-actions"><button class="btn light" onclick="loadResults(true)">Muat ulang</button><button class="btn primary" onclick="exportHasil()">Ekspor Excel</button><button class="btn light" onclick="analisisSoal()" ${F.jadwalId?'':'title="Pilih jadwal dulu"'}>Analisis soal</button><button class="btn light" onclick="tutupSesi()">Tutup sesi kedaluwarsa</button></div></div>`;
+  const filters=`<div class="panel form-panel filters"><div><label>Jadwal</label><select id="fJadwal">${opt('','Semua jadwal',!F.jadwalId)}${(ad.jadwal||[]).map(j=>opt(j.JadwalID,j.NamaJadwal,j.JadwalID===F.jadwalId)).join('')}</select></div><div><label>Kelas</label><select id="fKelas">${opt('','Semua kelas',!F.kelasId)}${(ad.kelas||[]).map(k=>opt(k.KelasID,k.NamaKelas,k.KelasID===F.kelasId)).join('')}</select></div><div class="filter-actions"><button class="btn light" onclick="loadResults(true)">Muat ulang</button><button class="btn primary" onclick="exportHasil()">Ekspor Excel</button><button class="btn light" onclick="analisisSoal()" ${F.jadwalId?'':'title="Pilih jadwal dulu"'}>Analisis soal</button><button class="btn light" onclick="beritaAcara()" title="Pilih jadwal terlebih dahulu">Berita acara</button><button class="btn light" onclick="tutupSesi()">Tutup sesi kedaluwarsa</button></div></div>`;
   $('adminContent').innerHTML=pageHead('Hasil ujian','Menampilkan '+h.rows.length+' dari '+h.total+' hasil'+((F.jadwalId||F.kelasId)?' (terfilter)':' terbaru')+'. Klik Detail untuk melihat jawaban siswa.')+filters
   +`<div class="panel table-panel"><h3>Rekap hasil</h3>${table(['Nama Siswa','Kelas','Mata Pelajaran','Benar','Salah','Kosong','Nilai','Pelanggaran','Waktu selesai','Aksi'],h.rows.map(x=>[esc(x.namaSiswa),esc(x.namaKelas),esc(x.MataPelajaran),x.JumlahBenar,x.JumlahSalah,x.JumlahKosong,x.Nilai,Number(x.Pelanggaran)?`<span class="pill off">${Number(x.Pelanggaran)}×</span>`:'<span class="muted">0</span>',dateText(x.WaktuSelesai),`<button class="btn light mini" data-act="detail" data-id="${esc(x.SesiID)}">Detail</button>`]))}${h.rows.length<h.total?'<div class="center" style="margin-top:14px"><button class="btn light" onclick="loadResults()">Muat lebih banyak</button></div>':''}</div>`;
   const apply=()=>{state.hasilFilter={jadwalId:$('fJadwal').value,kelasId:$('fKelas').value};loadResults(true)};
