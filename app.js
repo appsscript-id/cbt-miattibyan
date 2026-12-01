@@ -1247,7 +1247,52 @@ function renderAccount(){
 }
 
 /* ---------- Siswa & ujian ---------- */
-async function loadStudent(){const [d,results]=await Promise.all([call('apiStudentHome',state.token),call('apiStudentResults',state.token)]);$('studentName').textContent=d.profile.nama;show('studentView');$('studentContent').innerHTML=`<div class="welcome"><p class="eyebrow" style="color:#d8e4ff">HALO, PESERTA TKA</p><h2>${esc(d.profile.nama)}</h2><p>${esc(d.profile.kelas)} · NISN ${esc(d.profile.nisn||'-')}${state.sekolah.namaSekolah?' · '+esc(state.sekolah.namaSekolah):''}</p></div><div class="page-head"><div><h3>Ujian tersedia</h3><p>Pilih latihan atau simulasi yang sudah dijadwalkan sekolah.</p></div></div>${d.jadwal.length?d.jadwal.map(j=>`<div class="panel exam-card"><div><span class="pill ${j.status==='SELESAI'?'warn':''}">${esc(j.jenis)}</span><h3>${esc(j.nama)}</h3><p>${esc(j.paket)} · ${esc(j.mapel)} · ${j.durasi} menit</p></div><button class="btn ${j.status==='SELESAI'?'light':'primary'}" ${j.status==='SELESAI'?'disabled':''} onclick="startExam('${esc(j.id)}')">${j.status==='SELESAI'?'Sudah selesai':'Mulai ujian'}</button></div>`).join(''):'<div class="panel empty">Belum ada ujian yang tersedia saat ini.</div>'}<div class="panel student-results"><h3>Riwayat hasil ujian</h3>${table(['Mata Pelajaran','Benar','Total Soal','Nilai','Tanggal','Pembahasan'],results.map(r=>[esc(r.mapel),r.benar,r.total,r.nilai,dateText(r.tanggal),r.pembahasan?`<button class="btn light mini" onclick="reviewExam('${esc(r.sesiId)}')">Lihat</button>`:'<span class="muted">-</span>']))}</div>`}
+async function loadStudent(){
+  const [d,results]=await Promise.all([call('apiStudentHome',state.token),call('apiStudentResults',state.token)]);
+  const p=d.profile||{},jad=d.jadwal||[],res=results||[];
+  $('studentName').textContent=p.nama;
+  const av=$('studentAvatar');if(av)av.textContent=String(p.nama||'S').trim().charAt(0).toUpperCase();
+  show('studentView');
+  const jam=new Date().getHours(),sapa=jam<11?'Selamat pagi':jam<15?'Selamat siang':jam<18?'Selamat sore':'Selamat malam';
+  const tgl=new Date().toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+  const tersedia=jad.filter(j=>j.status!=='SELESAI').length;
+  const nil=res.filter(r=>r.nilai!==''&&r.nilai!=null).map(r=>Number(r.nilai)).filter(n=>!isNaN(n));
+  const rata=nil.length?Math.round(nil.reduce((a,b)=>a+b,0)/nil.length):null;
+  const chips=[p.kelas?'Kelas '+p.kelas:'',p.nisn&&p.nisn!=='-'?'NISN '+p.nisn:'',state.sekolah.namaSekolah||''].filter(Boolean).map(x=>`<span class="sd-chip">${esc(x)}</span>`).join('');
+  const ic={book:'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5a2 2 0 0 1 2-2h14v16H6a2 2 0 0 0-2 2 2 2 0 0 0 2 2h14"/><path d="M8 7h8M8 11h6"/></svg>',clock:'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',check:'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',key:'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M16 7l3 3"/></svg>',cam:'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.5"/></svg>',wifi:'<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 9a14 14 0 0 1 19 0M5.5 12.5a9.5 9.5 0 0 1 13 0M8.7 16a5 5 0 0 1 6.6 0"/><circle cx="12" cy="19" r="1"/></svg>'};
+  const tile=(v,l)=>`<div class="sd-stat"><strong>${v}</strong><span>${l}</span></div>`;
+  const band=n=>n>=80?'good':n>=60?'mid':'low';
+  const fmt=v=>{if(!v)return '-';const t=new Date(v);return isNaN(t)?String(v):t.toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'})+'<small class="sd-time">'+t.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}).replace('.',':')+'</small>'};
+  const card=j=>{const done=j.status==='SELESAI';return `<article class="sd-exam${done?' is-done':''}">
+    <div class="sd-exam-top"><span class="sd-ico">${done?ic.check:ic.book}</span><span class="pill ${done?'warn':''}">${esc(j.jenis)}</span></div>
+    <h4>${esc(j.nama)}</h4>
+    <p class="sd-sub">${esc(j.paket)}</p>
+    <div class="sd-meta"><span>${ic.book}${esc(j.mapel)}</span><span>${ic.clock}${esc(j.durasi)} menit</span></div>
+    <button class="btn ${done?'light':'primary'} full" ${done?'disabled':''} onclick="startExam('${esc(j.id)}')">${done?'Sudah selesai':'Mulai ujian'}</button></article>`};
+  const exams=jad.length?`<div class="sd-exams">${jad.map(card).join('')}</div>`:`<div class="sd-empty"><span class="sd-ico">${ic.clock}</span><b>Belum ada ujian</b><p>Ujian akan muncul di sini setelah dijadwalkan oleh sekolah.</p></div>`;
+  const rows=res.map(r=>{const n=Number(r.nilai),ok=r.nilai!==''&&r.nilai!=null&&!isNaN(n);return [`<b>${esc(r.mapel)}</b>`,r.benar,r.total,ok?`<span class="sd-score ${band(n)}">${n}</span>`:'-',fmt(r.tanggal),r.pembahasan?`<button class="btn light mini" onclick="reviewExam('${esc(r.sesiId)}')">Lihat</button>`:'<span class="muted">-</span>']});
+  $('studentContent').innerHTML=`
+  <section class="sd-hero">
+    <div class="sd-hero-main"><p class="sd-date">${esc(tgl)}</p><h2>${sapa}, ${esc(p.nama)}</h2><div class="sd-chips">${chips}</div></div>
+    <div class="sd-stats">${tile(tersedia,'Ujian tersedia')}${tile(res.length,'Sudah dikerjakan')}${tile(rata===null?'–':rata,'Rata-rata nilai')}</div>
+  </section>
+  <div class="sd-grid">
+    <section class="sd-main">
+      <div class="sd-head"><h3>Ujian tersedia</h3><p>Pilih latihan atau simulasi yang sudah dijadwalkan sekolah.</p></div>
+      ${exams}
+      <div class="panel sd-history"><div class="sd-head"><h3>Riwayat hasil ujian</h3><p>${res.length?res.length+' ujian telah kamu selesaikan.':'Hasil ujian yang sudah selesai akan tercatat di sini.'}</p></div>${res.length?table(['Mata Pelajaran','Benar','Total Soal','Nilai','Tanggal','Pembahasan'],rows):''}</div>
+    </section>
+    <aside class="sd-side">
+      <div class="panel sd-tips"><h3>Sebelum mulai ujian</h3>
+        <ul>
+          <li><span class="sd-ico">${ic.key}</span><div><b>Siapkan token</b><small>Token dibacakan pengawas saat ujian dimulai.</small></div></li>
+          <li><span class="sd-ico">${ic.cam}</span><div><b>Izinkan kamera</b><small>Kamera aktif selama ujian berlangsung.</small></div></li>
+          <li><span class="sd-ico">${ic.wifi}</span><div><b>Cek koneksi</b><small>Pastikan internet stabil dan baterai cukup.</small></div></li>
+        </ul>
+      </div>
+    </aside>
+  </div>`;
+}
 async function reviewExam(sesiId){try{toast('Memuat pembahasan...');const d=await call('apiStudentReview',state.token,sesiId);openModal('Pembahasan soal',reviewHtml(d,false))}catch(e){toast(e.message)}}
 function tokenBox(){return new Promise(res=>{openModal('Token ujian',`<form id="tokForm" class="form-grid one-col"><p class="muted" style="margin:0">Masukkan token yang dibacakan pengawas. Kosongkan jika ujian ini tanpa token.</p><div><input name="tok" autocomplete="off" autocapitalize="characters" maxlength="12" placeholder="Contoh: K7PX2M" style="text-transform:uppercase;letter-spacing:3px;font-weight:800;font-size:18px;text-align:center"></div><div class="form-actions confirm-actions"><button type="button" class="btn light" data-cf="0">Batal</button><button class="btn primary">Mulai ujian</button></div></form>`);
   state.confirmRes=v=>{state.confirmRes=null;closeModal();res(v===false?null:v)};
