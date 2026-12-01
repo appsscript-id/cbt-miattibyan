@@ -22,11 +22,11 @@ async function camStart(){
   cam.err=null;
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){cam.err={name:'NoApi'};return false}
   try{
-    const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:320},height:{ideal:240}},audio:false});
+    const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:640},height:{ideal:480}},audio:false});
     cam.stream=st;
     const v=$('camVideo');v.srcObject=st;try{const pr=v.play();if(pr&&pr.catch)pr.catch(()=>{})}catch(e){}
     st.getVideoTracks().forEach(t=>{t.onended=camLost});
-    $('camBox').classList.remove('hidden');
+    $('camBox').classList.remove('hidden');dockCam();
     return true;
   }catch(e){cam.err=e;return false}
 }
@@ -1253,6 +1253,32 @@ function tokenBox(){return new Promise(res=>{openModal('Token ujian',`<form id="
   state.confirmRes=v=>{state.confirmRes=null;closeModal();res(v===false?null:v)};
   const f=$('tokForm');f.onsubmit=e=>{e.preventDefault();state.confirmRes(f.elements.tok.value.trim().toUpperCase())};setTimeout(()=>f.elements.tok.focus(),50)})}
 async function startExam(id){const token=await tokenBox();if(token===null)return;if(state.starting)return;state.starting=true;if(!(await camPrepare())){state.starting=false;return}const cd=countdownStart();try{let loaded=false;const req=call('apiStartExam',state.token,id,token||'').then(r=>{loaded=true;return r});const [ex]=await Promise.all([req,cd.done.then(()=>{if(!loaded)cd.wait()})]);state.exam=ex;saveExamInfo(id,token||'');state.questionIndex=0;state.stimShown=null;show('examView');renderQuestion();startTimer();cd.cancel();guardStart()}catch(e){cd.cancel();camStop();state.exam=null;toast(e.message)}finally{state.starting=false}}
+/* ---------- Tampilan ujian: ringkasan, zoom teks, kamera, pintasan keyboard ---------- */
+function examSummary(){
+  const ex=state.exam;if(!ex)return;
+  const n=ex.questions.length,a=ex.questions.filter(isAnswered).length,r=ex.questions.filter(q=>q.ragu).length;
+  const set=(id,v)=>{const e=$(id);if(e)e.textContent=v};
+  set('emAns',a);set('emTot',n);const b=$('emBar');if(b)b.style.width=(n?Math.round(a/n*100):0)+'%';
+  const ns=$('navSummary');if(ns)ns.innerHTML=`<div class="ns-a"><b>${a}</b><span>Terjawab</span></div><div class="ns-r"><b>${r}</b><span>Ragu-ragu</span></div><div><b>${n-a}</b><span>Kosong</span></div>`;
+}
+/* Pratinjau kamera dipindah ke kolom navigasi (layar lebar) agar besar dan tidak menutupi soal */
+function dockCam(){const n=document.querySelector('#examView .question-nav'),b=$('camBox');if(n&&b&&b.parentNode!==n)n.insertBefore(b,n.firstChild)}
+const EXAM_ZOOM_KEY='cbt_exam_zoom';
+function applyExamZoom(){let z=1;try{z=Number(localStorage.getItem(EXAM_ZOOM_KEY))||1}catch(e){}$('examView').style.setProperty('--z',z)}
+function examZoom(delta){let z=1;try{z=Number(localStorage.getItem(EXAM_ZOOM_KEY))||1}catch(e){}z=Math.min(1.5,Math.max(.85,Math.round((z+delta)*100)/100));try{localStorage.setItem(EXAM_ZOOM_KEY,String(z))}catch(e){}applyExamZoom()}
+$('fsUp').onclick=()=>examZoom(.1);$('fsDown').onclick=()=>examZoom(-.1);
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey||e.shiftKey)return;
+  if(!state.exam||guard.submitting||$('examView').classList.contains('hidden'))return;
+  if(!$('modal').classList.contains('hidden')||!$('guard').classList.contains('hidden')||!$('countdown').classList.contains('hidden'))return;
+  const t=e.target&&e.target.tagName;if(t==='INPUT'||t==='TEXTAREA'||t==='SELECT')return;
+  const k=e.key;
+  if(k==='ArrowRight'){if(!finishMode()){e.preventDefault();$('nextBtn').click()}}
+  else if(k==='ArrowLeft'){if(!$('prevBtn').disabled){e.preventDefault();$('prevBtn').click()}}
+  else if(k==='r'||k==='R'){e.preventDefault();$('markBtn').click()}
+  else if(/^[a-fA-F]$/.test(k)){const o=document.querySelectorAll('#options .option')[k.toUpperCase().charCodeAt(0)-65];if(o){e.preventDefault();o.click()}}
+});
+
 /* ---------- Heartbeat: sinyal "masih terhubung" dari siswa ke server tiap 30 detik selama ujian ---------- */
 const HB_MS=30000;
 function hbSend(){const ex=state.exam;if(!ex||guard.submitting||!state.token)return;call('apiHeartbeat',state.token,ex.sessionId).catch(()=>{})}
@@ -1280,7 +1306,7 @@ function countdownStart(){
   })();
   return {done,cancel(){stop=true;clearTimeout(timer);box.classList.add('hidden');num.textContent=''},wait(){if(hint)hint.textContent='Menyiapkan soal...'}};
 }
-function startTimer(){clearInterval(state.timer);hbStart();const ex=state.exam;const off=(ex.serverNow||Date.now())-Date.now();const end=ex.started+ex.duration*60000;function tick(){state.remaining=Math.max(0,Math.ceil((end-(Date.now()+off))/1000));$('timer').textContent=String(Math.floor(state.remaining/60)).padStart(2,'0')+':'+String(state.remaining%60).padStart(2,'0');if(state.remaining<=0){clearInterval(state.timer);submitExam(true)}}tick();state.timer=setInterval(tick,1000)}
+function startTimer(){clearInterval(state.timer);hbStart();dockCam();applyExamZoom();const ex=state.exam;const off=(ex.serverNow||Date.now())-Date.now();const end=ex.started+ex.duration*60000;function tick(){state.remaining=Math.max(0,Math.ceil((end-(Date.now()+off))/1000));$('timer').textContent=String(Math.floor(state.remaining/60)).padStart(2,'0')+':'+String(state.remaining%60).padStart(2,'0');$('timer').classList.toggle('warn',state.remaining<=300&&state.remaining>60);$('timer').classList.toggle('danger',state.remaining<=60);if(state.remaining<=0){clearInterval(state.timer);submitExam(true)}}tick();state.timer=setInterval(tick,1000)}
 function isAnswered(q){return q.tipe==='PGK'?(q.jawaban||[]).length>0:q.tipe==='BS'?Object.keys(q.jawaban||{}).length>0:!!q.jawaban}
 /* Tombol jadi "Selesaikan Ujian" jika soal ini satu-satunya yang belum terjawab (atau semua sudah terjawab dan ini soal terakhir). */
 function finishMode(){
@@ -1294,7 +1320,8 @@ function finishMode(){
 const HINT={PGK:'Pilih SEMUA jawaban yang benar (bisa lebih dari satu).',BS:'Tentukan Benar atau Salah untuk setiap pernyataan.'};
 function renderQuestion(){
   const ex=state.exam,q=ex.questions[state.questionIndex];if(!q)return;
-  $('examSubject').textContent='Ujian berlangsung · '+ex.questions.length+' soal';
+  $('examSubject').textContent=(ex.mapel?ex.mapel+' · ':'')+(ex.paket||'Ujian')+' · '+ex.questions.length+' soal';
+  if(state._qi!==state.questionIndex){state._qi=state.questionIndex;if(window.innerWidth>=900)window.scrollTo(0,0)}
   $('questionCount').textContent=`Soal ${q.no} dari ${ex.questions.length}`;
   if(state.stimShown!==(q.stimulusId||'')){
     const s=q.stimulusId&&ex.stimuli&&ex.stimuli[q.stimulusId];
@@ -1313,11 +1340,12 @@ function renderQuestion(){
   }
   math($('options'));
   $('options').onclick=e=>{const b=e.target.closest('[data-bs]');if(b){setBS(b.dataset.bs,b.dataset.v);return}const o=e.target.closest('[data-option]');if(o)chooseOption(o.dataset.option)};
-  $('markBtn').textContent=q.ragu?'★ Hapus tanda ragu-ragu':'☆ Tandai ragu-ragu';
+  $('markBtn').textContent=q.ragu?'★ Hapus tanda ragu-ragu':'☆ Tandai ragu-ragu';$('markBtn').classList.toggle('on',!!q.ragu);
   $('prevBtn').disabled=state.questionIndex===0;
   $('nextBtn').textContent=finishMode()?'Selesaikan Ujian':'Berikutnya';
   $('numberGrid').innerHTML=ex.questions.map((x,i)=>`<button class="number-btn ${isAnswered(x)?'answered':''} ${x.ragu?'marked':''} ${i===state.questionIndex?'current':''}" data-index="${i}">${i+1}</button>`).join('');
   $('numberGrid').onclick=e=>{const b=e.target.closest('[data-index]');if(b){state.questionIndex=Number(b.dataset.index);renderQuestion();scrollToQuestion()}};
+  examSummary();
 }
 function scrollToQuestion(){if(window.innerWidth<900)$('stimulusBox').scrollIntoView({behavior:'smooth',block:'start'})}
 function saveCurrent(){const q=state.exam.questions[state.questionIndex],args=[state.exam.sessionId,state.exam.accessToken,q.id,q.jawaban,q.ragu];$('saveState').textContent='Menyimpan...';state.saveQueue=state.saveQueue.then(()=>call('apiSaveAnswer',state.token,...args)).then(()=>{$('saveState').textContent='Jawaban tersimpan'}).catch(e=>{$('saveState').textContent='Gagal menyimpan';toast(e.message)});return state.saveQueue}
