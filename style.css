@@ -595,3 +595,25 @@ html[data-theme="violet"] .sd-exam,html[data-theme="violet"] .sd-empty{border-ra
 .sd-next.ok{background:#eaf7f1;color:#13815d}
 @media(max-width:1000px){.sd-side{order:-1;grid-template-columns:1fr}}
 @media(max-width:700px){.sd-history .data-table{table-layout:auto}}
+
+/* ===== Grid baris bersama: kolom kiri & kanan sejajar atas-bawah ===== */
+.sd-grid{grid-template-columns:minmax(0,1fr) 320px;column-gap:24px;row-gap:0;align-items:start}
+.sd-r1{grid-column:1;grid-row:1}
+.sd-exams,.sd-empty{grid-column:1;grid-row:2}
+.sd-history{grid-column:1;grid-row:3}
+.sd-side{grid-column:2;grid-row:2 / span 2;align-self:stretch;position:static;display:flex;flex-direction:column;gap:16px}
+.sd-tips{flex:1;display:flex;flex-direction:column}
+.sd-tips ul{flex:1;align-content:space-between}
+.sd-history .data-table{min-width:620px}
+.sd-history .data-table th{white-space:nowrap}
+.sd-history .data-table th:nth-child(1){width:auto}
+.sd-history .data-table th:nth-child(2){width:80px}
+.sd-history .data-table th:nth-child(3){width:104px}
+.sd-history .data-table th:nth-child(4){width:92px}
+.sd-history .data-table th:nth-child(5){width:150px}
+.sd-history .data-table th:nth-child(6){width:112px}
+@media(max-width:1000px){
+  .sd-grid{grid-template-columns:1fr}
+  .sd-r1,.sd-exams,.sd-empty,.sd-history,.sd-side{grid-column:1;grid-row:auto}
+  .sd-side{order:-1}
+}
