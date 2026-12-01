@@ -1278,11 +1278,9 @@ async function loadStudent(){
     <div class="sd-stats">${tile(tersedia,'Ujian tersedia')}${tile(res.length,'Sudah dikerjakan')}${tile(rata===null?'–':rata,'Rata-rata nilai')}</div>
   </section>
   <div class="sd-grid">
-    <section class="sd-main">
-      <div class="sd-head"><h3>Ujian tersedia</h3><p>Pilih latihan atau simulasi yang sudah dijadwalkan sekolah.</p></div>
+      <div class="sd-head sd-r1"><h3>Ujian tersedia</h3><p>Pilih latihan atau simulasi yang sudah dijadwalkan sekolah.</p></div>
       ${exams}
-      <div class="panel sd-history"><div class="sd-head"><h3>Riwayat hasil ujian</h3><p>${res.length?res.length+' ujian telah kamu selesaikan.':'Hasil ujian yang sudah selesai akan tercatat di sini.'}</p></div>${res.length?table(['Mata Pelajaran','Benar','Total Soal','Nilai','Tanggal','Pembahasan'],rows):''}</div>
-    </section>
+      <div class="panel sd-history"><div class="sd-head"><h3>Riwayat hasil ujian</h3><p>${res.length?res.length+' ujian telah kamu selesaikan.':'Hasil ujian yang sudah selesai akan tercatat di sini.'}</p></div>${res.length?table(['Mata pelajaran','Benar','Total soal','Nilai','Tanggal','Pembahasan'],rows):''}</div>
     <aside class="sd-side">
       ${jad.length?`<div class="panel sd-prog"><h3>Progres ujian</h3><div class="sd-prog-num"><strong>${selesaiN}</strong><span>dari ${jad.length} ujian selesai</span></div><div class="sd-bar"><span style="width:${Math.round(selesaiN/jad.length*100)}%"></span></div>${next?`<div class="sd-next"><small>Berikutnya</small><b>${esc(next.nama)}</b></div>`:'<div class="sd-next ok"><b>Semua ujian sudah selesai</b></div>'}</div>`:''}
       <div class="panel sd-tips"><h3>Sebelum mulai ujian</h3>
