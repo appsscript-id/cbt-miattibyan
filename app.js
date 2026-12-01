@@ -462,20 +462,22 @@ function paintTop(d){
   const ad=state.adminData||{},J=(ad.jadwal||[]).filter(j=>j.Status!=='NONAKTIF').sort((a,b)=>new Date(b.TanggalMulai)-new Date(a.TanggalMulai));
   const j=J.find(r=>r.JadwalID===state.dashJadwal);
   const opts=J.map(r=>opt(r.JadwalID,r.NamaJadwal,j&&r.JadwalID===j.JadwalID)).join('');
-  const head=`<div class="list-head"><h3>🏆 Skor tertinggi</h3>${J.length?`<select id="dtJadwal" style="max-width:220px">${opts}</select>`:''}</div>`;
-  let body;
-  if(!j)body='<div class="empty">Belum ada jadwal ujian.</div>';
+  const trophy='<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3"/></svg>';
+  let body,foot='';
+  if(!j)body='<div class="dc-empty">Belum ada jadwal ujian.</div>';
   else{
     const c=(state.jrCache||{})[j.JadwalID];
-    if(!c)body='<div class="empty">Memuat data...</div>';
+    if(!c)body='<div class="dc-empty">Memuat data…</div>';
     else{
       const top=c.rows.filter(r=>r.Nilai!==''&&!isNaN(Number(r.Nilai))).slice()
         .sort((a,b)=>Number(b.Nilai)-Number(a.Nilai)||(Number(a.DurasiDetik)||0)-(Number(b.DurasiDetik)||0)||(Number(a.Pelanggaran)||0)-(Number(b.Pelanggaran)||0)).slice(0,5);
-      const medal=['🥇','🥈','🥉'];
-      body=top.length?`<ol class="top-list">${top.map((r,i)=>`<li><span class="top-rank">${medal[i]||(i+1)}</span><div class="top-who"><b>${esc(r.namaSiswa||'-')}</b><span class="tiny muted">${esc(r.namaKelas||'-')} · ${durText(r.DurasiDetik)} mnt</span></div><b class="top-score">${esc(r.Nilai)}</b></li>`).join('')}</ol><p class="tiny muted">Nilai sama diurutkan dari waktu pengerjaan tercepat.</p>`:'<div class="empty">Belum ada siswa yang menyelesaikan jadwal ini.</div>';
+      if(top.length){
+        body=`<ol class="top-list">${top.map((r,i)=>`<li class="r${i+1}"><span class="top-rank">${i+1}</span><div class="top-who"><b>${esc(r.namaSiswa||'-')}</b><span>${esc(r.namaKelas||'-')} · ${durText(r.DurasiDetik)} mnt</span></div><b class="top-score">${esc(r.Nilai)}</b></li>`).join('')}</ol>`;
+        foot='<footer class="dc-foot">Nilai sama diurutkan dari waktu pengerjaan tercepat.</footer>';
+      }else body='<div class="dc-empty"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0z"/></svg><b>Belum ada hasil</b><span>Belum ada siswa yang menyelesaikan jadwal ini.</span></div>';
     }
   }
-  box.innerHTML=`<div class="panel dash-block top-card">${head}${body}</div>`;
+  box.innerHTML=`<section class="panel dash-card top-card"><header class="dc-head"><div class="dc-title"><i>${trophy}</i><div><h3>Skor tertinggi</h3><p>5 nilai teratas per jadwal</p></div></div>${J.length?`<select id="dtJadwal" class="dc-select" aria-label="Pilih jadwal">${opts}</select>`:''}</header>${body}${foot}</section>`;
   const s=$('dtJadwal');if(s)s.onchange=e=>{state.dashJadwal=e.target.value;const dd=state.dash||d;paintBelum(dd);paintTop(dd);enrichDashboard(dd)};
 }
 function quickGo(k){
@@ -487,8 +489,11 @@ function quickGo(k){
   if(k==='ba')return beritaAcara(jid);
 }
 function quickHtml(){
-  const Q=[['monitor','◉','Monitoring','Pantau peserta yang sedang ujian'],['analisis','▤','Analisis soal','Tingkat kesukaran per butir'],['ba','🖨','Berita acara','Cetak untuk jadwal terpilih'],['cards','▣','Kartu peserta','Cetak akun & password siswa']];
-  return `<div class="panel dash-block qa-card"><div class="list-head"><h3>Quick Actions</h3></div><div class="qa-grid">${Q.map(q=>`<button type="button" class="qa-btn" onclick="quickGo('${q[0]}')"><i>${q[1]}</i><b>${q[2]}</b><small>${q[3]}</small></button>`).join('')}</div><p class="tiny muted">Analisis soal &amp; berita acara memakai jadwal yang dipilih di papan skor.</p></div>`;
+  const Q=[['monitor','<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/></svg>','Monitoring','Pantau peserta yang sedang ujian','blue'],
+    ['analisis','<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21h18"/><rect x="5" y="11" width="3" height="7" rx="1"/><rect x="10.5" y="5" width="3" height="13" rx="1"/><rect x="16" y="13" width="3" height="5" rx="1"/></svg>','Analisis soal','Tingkat kesukaran tiap butir soal','violet'],
+    ['ba','<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 8V4h10v4M7 17H5a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="7" y="14" width="10" height="7" rx="1"/></svg>','Berita acara','Cetak untuk jadwal terpilih','green'],
+    ['cards','<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M6 16c.6-1.4 1.7-2 3-2s2.4.6 3 2M14 10h4M14 13.5h4"/></svg>','Kartu peserta','Cetak akun &amp; password siswa','amber']];
+  return `<section class="panel dash-card qa-card"><header class="dc-head"><div><h3>Quick Actions</h3><p>Pintasan tugas yang sering dipakai</p></div></header><div class="qa-grid">${Q.map(q=>`<button type="button" class="qa-btn ${q[4]}" onclick="quickGo('${q[0]}')"><i>${q[1]}</i><span class="qa-t"><b>${q[2]}</b><small>${q[3]}</small></span><svg class="ic qa-go" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></button>`).join('')}</div><footer class="dc-foot">Analisis soal &amp; berita acara memakai jadwal yang dipilih di papan skor.</footer></section>`;
 }
 
 function paintDashboard(d){
