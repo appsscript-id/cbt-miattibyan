@@ -1166,3 +1166,11 @@ html[data-theme="violet"] .sd-exam,html[data-theme="violet"] .sd-empty{border-ra
   .lj-top{grid-template-columns:minmax(0,1fr) 210px}
   .lj-q,.lj-stim{box-shadow:none}
 }
+
+/* Lembar hasil saat dicetak / disimpan PDF */
+@media print{
+  .lj-q,.lj-stim,.lj-exp,.lj-opt,.lj-row{break-inside:avoid;page-break-inside:avoid}
+  .lj-kop{break-after:avoid}
+  .lj-q{margin-bottom:9px;padding:10px 12px}
+  .lj-opts{gap:4px}
+}
