@@ -588,8 +588,8 @@ async function ensureAdminKeys(keys){
   return ad;
 }
 /* ---------- Berita acara pelaksanaan ujian (cetak) ---------- */
-function printHtmlA4(html){
-  const pa=$('printArea');pa.innerHTML=html;
+function printHtmlA4(html,withMath){
+  const pa=$('printArea');pa.innerHTML=html;if(withMath)math(pa);
   let ps=$('pageSizeStyle');if(!ps){ps=document.createElement('style');ps.id='pageSizeStyle';document.head.appendChild(ps)}
   ps.textContent='@media print{@page{size:A4 portrait;margin:15mm}}';
   const imgs=[...pa.querySelectorAll('img')];
@@ -1104,7 +1104,7 @@ async function detailHasil(sesiId){
   const JP={PINDAH_TAB:'Pindah tab / aplikasi',KELUAR_LAYAR_PENUH:'Keluar dari layar penuh',KEHILANGAN_FOKUS:'Jendela lain dibuka'};
   const plg=(r.pelanggaran||[]).length?`<details class="plg-log"><summary>⚠ ${r.pelanggaran.length} pelanggaran tercatat</summary>${table(['Waktu','Jenis'],r.pelanggaran.map(x=>[dateText(x.waktu),esc(JP[x.jenis]||x.jenis)]))}</details>`:'';
   const foto=r.fotoCount?`<details class="foto-log" data-sesi="${esc(sesiId)}"><summary>📷 ${r.fotoCount} foto pengawasan kamera</summary><div class="foto-grid"><div class="muted tiny">Memuat foto...</div></div><p class="tiny muted">Klik foto untuk memperbesar.</p></details>`:'';
-  openModal('Detail jawaban siswa',reviewHtml(r,true).replace('</div></div>','</div></div>'+plg+foto));
+  state.lembar={d:r,admin:true};openModal('Lembar hasil ujian',lembarHtml(r,true,plg+foto));
 }
 const kesukaran=p=>p<30?'Sukar':p<=70?'Sedang':'Mudah';
 async function analisisSoal(){
@@ -1136,7 +1136,7 @@ $('modalBody').addEventListener('toggle',async e=>{
     }
   }catch(err){grid.innerHTML='<div class="muted tiny">'+esc(err.message)+'</div>';d.dataset.loaded=''}
 },true);
-$('modalBody').addEventListener('click',e=>{if(e.target.matches&&e.target.matches('.foto-grid img')){e.target.classList.toggle('zoom');return}const c=e.target.closest('[data-cf]');if(c&&state.confirmRes){state.confirmRes(c.dataset.cf==='1');return}const b=e.target.closest('[data-mact]');if(!b)return;if(b.dataset.mact==='exportAnalisis')exportAnalisis()});
+$('modalBody').addEventListener('click',e=>{if(e.target.matches&&e.target.matches('.foto-grid img')){e.target.classList.toggle('zoom');return}const c=e.target.closest('[data-cf]');if(c&&state.confirmRes){state.confirmRes(c.dataset.cf==='1');return}const b=e.target.closest('[data-mact]');if(!b)return;if(b.dataset.mact==='exportAnalisis')exportAnalisis();else if(b.dataset.mact==='printLembar')printLembar()});
 $('modalBody').addEventListener('submit',async e=>{if(e.target.id!=='spwForm')return;e.preventDefault();const x=Object.fromEntries(new FormData(e.target));if(x.baru!==x.baru2){toast('Password baru dan pengulangannya tidak sama.');return}
   const btn=e.target.querySelector('button.primary');btn.disabled=true;try{await call('apiStudentChangePassword',state.token,x.lama,x.baru);closeModal();toast('Password berhasil diganti. Gunakan password baru saat login berikutnya.')}catch(err){toast(err.message);btn.disabled=false}});
 
@@ -1153,6 +1153,45 @@ function reviewHtml(d,admin){
     return st+`<div class="rv-q"><div class="rv-head"><b>Soal ${q.no}</b><span class="muted tiny">${esc(TIPE[q.tipe]||q.tipe)}${q.materi?' · '+esc(q.materi):''}${q.ragu?' · ditandai ragu':''}</span><span class="pill ${q.status==='BENAR'?'':q.status==='SALAH'?'off':'grey'}">${lbl[q.status]||q.status}</span></div><div class="rv-text">${esc(q.pertanyaan)}</div>${img(q.gambar,'question-image')}${body}${q.pembahasan?`<div class="rv-explain"><b>Pembahasan</b><div>${esc(q.pembahasan)}</div></div>`:''}</div>`;
   }).join('');
 }
+
+/* ---------- Lembar hasil ujian: soal per soal, huruf opsi dilingkari warna (benar / salah / dipilih) ---------- */
+function lembarHtml(d,admin,extra,cetak){
+  const S=state.sekolah||{},P=state.profile||{},sw=d.siswa||{nama:P.nama,kelas:P.kelas,nisn:P.nisn};
+  const Q=d.questions||[],n=Number(d.nilai),band=!isFinite(n)?'mid':n>=75?'good':n>=50?'mid':'low';
+  const tot=Q.length||((+d.benar||0)+(+d.salah||0)+(+d.kosong||0)),pc=v=>tot?((+v||0)/tot*100).toFixed(1):0;
+  const mu=new Date(d.mulai),se=new Date(d.selesai),okMu=!isNaN(mu),okSe=!isNaN(se),dur=okMu&&okSe?Math.max(1,Math.round((se-mu)/60000)):0;
+  const jam=t=>t.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}).replace('.',':');
+  const idr=[['Nama peserta',sw.nama],['Kelas',sw.kelas],['NISN',sw.nisn&&sw.nisn!=='-'?sw.nisn:''],['Mata pelajaran',d.mapel],['Paket soal',d.paket],['Jadwal ujian',d.jadwal],
+    ['Waktu ujian',okMu?mu.toLocaleDateString('id-ID',{day:'numeric',month:'long',year:'numeric'})+', '+jam(mu)+(okSe?' s.d. '+jam(se)+' WIB':''):''],['Lama pengerjaan',dur?dur+' menit':'']].filter(r=>String(r[1]||'').trim()&&r[1]!=='undefined');
+  const cs=(sel,key)=>sel&&key?'ok':sel?'bad':key?'key':'off';              // ok = dipilih & benar, bad = dipilih & salah, key = kunci yang tidak dipilih
+  const circ=(t,c)=>`<i class="lj-c ${c}">${esc(t)}</i>`;
+  const seen={},LB={BENAR:'Benar',SALAH:'Salah',KOSONG:'Tidak dijawab'};
+  const opts=q=>q.tipe==='BS'
+    ?`<div class="lj-bs">${q.opsi.map(o=>{const k=o.kunci?'B':'S',dp=o.dipilih||'';
+        return `<div class="lj-row"><span class="lj-code">${esc(o.kode)}</span><div class="lj-txt">${esc(o.teks)}${img(o.gambar,'opt-img-v')}</div><div class="lj-ch">${['B','S'].map(v=>{const c=cs(dp===v,k===v);return `<span class="lj-pick ${c}">${circ(v,c)}${v==='B'?'Benar':'Salah'}</span>`}).join('')}</div></div>`}).join('')}</div>`
+    :`<div class="lj-opts">${q.opsi.map(o=>{const c=cs(!!o.dipilih,!!o.kunci),tg={ok:'✓ Jawaban siswa · benar',bad:'✗ Jawaban siswa · salah',key:'✓ Kunci jawaban',off:''}[c];
+        return `<div class="lj-opt ${c}">${circ(o.kode,c)}<div class="lj-txt">${esc(o.teks)}${img(o.gambar,'opt-img-v')}</div>${tg?`<span class="lj-tag ${c}">${tg}</span>`:''}</div>`}).join('')}</div>`;
+  const qs=Q.map(q=>{
+    let st='';const sm=q.stimulusId&&d.stimuli&&d.stimuli[q.stimulusId];
+    if(sm&&!seen[q.stimulusId]){seen[q.stimulusId]=1;st=`<div class="lj-stim"><b>📖 ${esc(sm.judul)}</b><div>${esc(sm.teks)}</div>${img(sm.gambar)}</div>`}
+    const stt=String(q.status||'').toLowerCase();
+    return st+`<section class="lj-q s-${stt}"><div class="lj-qh"><span class="lj-no">${esc(q.no)}</span><span class="lj-meta">${esc(TIPE[q.tipe]||q.tipe||'')}${q.materi?' · '+esc(q.materi):''}${q.ragu?' · ditandai ragu-ragu':''}</span><span class="lj-pill ${stt}">${LB[q.status]||esc(q.status)}</span></div><div class="lj-qt">${esc(q.pertanyaan)}</div>${img(q.gambar,'question-image')}${opts(q)}${q.pembahasan?`<div class="lj-exp"><b>Pembahasan</b><div>${esc(q.pembahasan)}</div></div>`:''}</section>`;
+  }).join('');
+  const nama=S.namaSekolah||'',sub=[S.alamat,S.npsn?'NPSN '+S.npsn:'',S.tahunAjaran?'Tahun Ajaran '+S.tahunAjaran:''].filter(Boolean).join(' · ');
+  const logo=S.logo?`<img src="${esc(driveUrl(S.logo))}" alt="">`:`<span class="lj-logo">CBT</span>`;
+  const bar=cetak?'':`<div class="lj-bar"><button type="button" class="btn primary small-btn" data-mact="printLembar">🖨 Cetak / Simpan PDF</button></div>`;
+  return `<div class="lj">${bar}
+    <header class="lj-kop">${logo}<div class="lj-kop-t"><b>${esc(nama||'CBT TKA SD')}</b>${sub?`<span>${esc(sub)}</span>`:''}</div><div class="lj-doc"><small>DOKUMEN</small><strong>Lembar Hasil Ujian</strong></div></header>
+    <div class="lj-top"><div class="lj-id">${idr.map(r=>`<div><span>${r[0]}</span><b>${esc(r[1])}</b></div>`).join('')}</div>
+      <div class="lj-score ${band}"><small>NILAI AKHIR</small><div class="n">${esc(String(d.nilai??'-'))}</div><small>dari 100</small>
+        <div class="lj-st3"><div><b class="g">${esc(d.benar??0)}</b><small>Benar</small></div><div><b class="r">${esc(d.salah??0)}</b><small>Salah</small></div><div><b>${esc(d.kosong??0)}</b><small>Kosong</small></div></div>
+        <div class="lj-seg"><i style="width:${pc(d.benar)}%;background:#15966b"></i><i style="width:${pc(d.salah)}%;background:#d9485f"></i></div><small class="lj-tot">${tot} soal</small></div></div>
+    ${extra||''}
+    <div class="lj-legend"><b>Keterangan</b><span><i class="lj-c ok">A</i>Jawaban siswa benar</span><span><i class="lj-c bad">B</i>Jawaban siswa salah</span><span><i class="lj-c key">C</i>Kunci jawaban</span><span><i class="lj-c off">D</i>Tidak dipilih</span></div>
+    ${qs||'<div class="empty">Belum ada soal.</div>'}
+    <footer class="lj-foot">Dokumen ini dibuat otomatis oleh sistem CBT${nama?' '+esc(nama):''} pada ${esc(new Date().toLocaleString('id-ID'))}.</footer></div>`;
+}
+function printLembar(){const L=state.lembar;if(!L){toast('Data lembar hasil tidak ditemukan.');return}printHtmlA4(lembarHtml(L.d,L.admin,'',true),true)}
 
 /* ---------- Kartu peserta ---------- */
 /* QR code alamat aplikasi (pustaka qrcode-generator; cadangan: layanan api.qrserver.com) */
@@ -1469,7 +1508,7 @@ async function loadStudent(){
     </aside>
   </div>`;
 }
-async function reviewExam(sesiId){try{toast('Memuat pembahasan...');const d=await call('apiStudentReview',state.token,sesiId);openModal('Pembahasan soal',reviewHtml(d,false))}catch(e){toast(e.message)}}
+async function reviewExam(sesiId){try{toast('Memuat pembahasan...');const d=await call('apiStudentReview',state.token,sesiId);state.lembar={d,admin:false};openModal('Lembar hasil & pembahasan',lembarHtml(d,false))}catch(e){toast(e.message)}}
 function tokenBox(){return new Promise(res=>{openModal('Token ujian',`<form id="tokForm" class="tok" autocomplete="off">
     <div class="tok-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10.5" width="16" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/><circle cx="12" cy="15.5" r="1.3"/></svg></div>
     <h3 class="tok-title">Masukkan token ujian</h3>
