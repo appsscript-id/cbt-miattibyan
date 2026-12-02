@@ -1334,7 +1334,7 @@ function examSummary(){
   const ns=$('navSummary');if(ns)ns.innerHTML=`<div class="ns-a"><b>${a}</b><span>Terjawab</span></div><div class="ns-r"><b>${r}</b><span>Ragu-ragu</span></div><div><b>${n-a}</b><span>Kosong</span></div>`;
 }
 /* Pratinjau kamera dipindah ke kolom navigasi (layar lebar) agar besar dan tidak menutupi soal */
-function dockCam(){const n=document.querySelector('#examView .question-nav'),b=$('camBox');if(n&&b&&b.parentNode!==n)n.insertBefore(b,n.firstChild)}
+function dockCam(){const n=document.querySelector('#examView .question-nav'),b=$('camBox');if(n&&b&&b.parentNode!==n)n.insertBefore(b,n.firstChild);$('examView').classList.toggle('no-cam',!b||b.classList.contains('hidden'))}
 const EXAM_ZOOM_KEY='cbt_exam_zoom';
 function applyExamZoom(){let z=1;try{z=Number(localStorage.getItem(EXAM_ZOOM_KEY))||1}catch(e){}$('examView').style.setProperty('--z',z)}
 function examZoom(delta){let z=1;try{z=Number(localStorage.getItem(EXAM_ZOOM_KEY))||1}catch(e){}z=Math.min(1.5,Math.max(.85,Math.round((z+delta)*100)/100));try{localStorage.setItem(EXAM_ZOOM_KEY,String(z))}catch(e){}applyExamZoom()}
