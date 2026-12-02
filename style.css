@@ -970,3 +970,102 @@ html[data-theme="violet"] .sd-exam,html[data-theme="violet"] .sd-empty{border-ra
 .lc-time.soon b{color:var(--blue);opacity:.75}
 .soon-note{margin:0 0 4px;font-size:12px;color:var(--muted)}
 .live-card.is-soon .lc-actions{opacity:1}
+
+/* ===== Beranda siswa di HP (v1.8.4) =====
+   Akar masalah: .sd-grid memakai kolom "1fr" (= minmax(auto,1fr)) sedangkan tabel riwayat ber-min-width 620px,
+   sehingga kolom grid melebar melebihi layar dan kartu-kartu meluber ke kanan. Perbaikan: kolom minmax(0,1fr),
+   urutan kartu disusun ulang untuk HP, dan tabel riwayat diubah menjadi kartu-kartu kecil. */
+#studentView{overflow-x:clip}
+#studentView .student-content{min-width:0}
+.sd-grid>*,.sd-hero>*{min-width:0}
+
+@media(max-width:1000px){
+  #studentView .sd-grid{grid-template-columns:minmax(0,1fr);row-gap:0}
+  /* urutan: judul → ujian → progres → tips → riwayat */
+  #studentView .sd-side{display:contents}
+  #studentView .sd-r1{order:1}
+  #studentView .sd-exams,#studentView .sd-empty{order:2}
+  #studentView .sd-prog{order:3;grid-column:1;grid-row:auto;margin-bottom:20px}
+  #studentView .sd-tips{order:4;grid-column:1;grid-row:auto;margin-bottom:20px}
+  #studentView .sd-history{order:5}
+  #studentView .sd-hero{grid-template-columns:minmax(0,1fr)}
+  #studentView .sd-exams{grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr))}
+  #studentView .sd-exams:has(.sd-exam:only-child){grid-template-columns:minmax(0,1fr)}
+}
+
+@media(max-width:700px){
+  /* header */
+  .student-top{padding:10px 14px;gap:8px}
+  .student-top .side-brand{flex:none}
+  .student-user{gap:6px;min-width:0}
+  .student-user .btn.small-btn{padding:7px 10px;font-size:12px;white-space:nowrap}
+  .su-avatar{width:32px;height:32px;font-size:13px}
+
+  #studentView .student-content{margin:14px auto 36px;padding:0 14px}
+
+  /* hero */
+  #studentView .sd-hero{padding:20px 18px;gap:18px;margin-bottom:18px;border-radius:18px}
+  .sd-date{font-size:12px;margin-bottom:4px}
+  .sd-hero h2{font-size:22px}
+  .sd-chips{gap:6px;margin-top:12px}
+  .sd-chip{padding:4px 10px;font-size:11px}
+  #studentView .sd-stats{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  #studentView .sd-stat{padding:12px 10px;border-radius:12px}
+  #studentView .sd-stat strong{font-size:24px}
+  #studentView .sd-stat span{font-size:11px;line-height:1.3;margin-top:3px}
+
+  /* judul bagian */
+  .sd-head{margin-bottom:12px}
+  .sd-head h3{font-size:17px}
+  .sd-head p{font-size:12.5px}
+
+  /* kartu ujian */
+  #studentView .sd-exams{gap:12px;margin-bottom:20px}
+  .sd-exam{padding:16px;border-radius:16px}
+  .sd-exam-top{margin-bottom:12px}
+  .sd-meta{margin:12px 0 14px;padding-top:12px}
+  .sd-exam .btn{padding:12px 15px}
+
+  /* progres */
+  .sd-prog{padding:18px}
+  .sd-prog-num strong{font-size:28px}
+
+  /* tips: ringkas, satu baris per tips */
+  #studentView .sd-tips{display:block;padding:18px}
+  #studentView .sd-tips h3::after{margin-top:1px}
+  #studentView .sd-tips ul{display:block;margin:10px 0 0}
+  #studentView .sd-tips li{display:grid;grid-template-columns:38px minmax(0,1fr);gap:12px;align-items:center;padding:11px 0;border:0;border-top:1px solid var(--line)}
+  #studentView .sd-tips li:first-child{border-top:0;padding-top:2px}
+  #studentView .sd-tips li:last-child{padding-bottom:0}
+  .sd-help{display:none}
+
+  /* riwayat: tabel → kartu */
+  .sd-history{padding:18px;border-radius:16px}
+  .sd-history .table-wrap{overflow:visible;margin:0}
+  .sd-history .data-table{display:block;min-width:0;width:100%;table-layout:auto}
+  .sd-history .data-table thead{display:none}
+  .sd-history .data-table tbody{display:grid;gap:10px}
+  .sd-history .data-table tr{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;column-gap:16px;row-gap:6px;align-items:center;padding:14px;border:1px solid var(--line);border-radius:14px;background:#fafbfe}
+  .sd-history .data-table td,
+  .sd-history .data-table td:first-child{display:block;padding:0;border:0;background:none!important;font-size:12.5px;color:#4a566e}
+  .sd-history .data-table td:nth-child(1){grid-column:1/4;grid-row:1;font-size:15px;color:var(--ink)}
+  .sd-history .data-table td:nth-child(4){grid-column:4;grid-row:1/3;justify-self:end;align-self:center}
+  .sd-history .data-table td:nth-child(2){grid-column:1;grid-row:2}
+  .sd-history .data-table td:nth-child(3){grid-column:2;grid-row:2}
+  .sd-history .data-table td:nth-child(2)::before{content:"Benar ";color:var(--muted)}
+  .sd-history .data-table td:nth-child(3)::before{content:"Dari ";color:var(--muted)}
+  .sd-history .data-table td:nth-child(3)::after{content:" soal";color:var(--muted)}
+  .sd-history .data-table td:nth-child(5){grid-column:1/-1;grid-row:3;font-size:12px;color:var(--muted)}
+  .sd-history .sd-time{display:inline;margin-left:6px;font-size:12px}
+  .sd-history .sd-time::before{content:"· "}
+  .sd-history .data-table td:nth-child(6){grid-column:1/-1;grid-row:4;display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:4px;padding-top:10px;border-top:1px dashed var(--line)}
+  .sd-history .data-table td:nth-child(6)::before{content:"Pembahasan";color:var(--muted);font-size:12px}
+  .sd-history .data-table td:nth-child(6) .btn.mini{padding:7px 16px}
+  .sd-history .data-table tbody tr:hover td{background:none}
+  .sd-score{min-width:48px;padding:6px 12px;font-size:15px}
+}
+
+@media(max-width:360px){
+  .student-user .btn.small-btn{padding:7px 8px;font-size:11.5px}
+  #studentView .sd-stat strong{font-size:22px}
+}
