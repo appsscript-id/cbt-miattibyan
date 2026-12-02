@@ -404,6 +404,30 @@ function liveCardHtml(d,x,off,noRoster){
     <div class="lc-side"><div class="lc-time"><span class="tiny muted">WAKTU TERSISA</span><b data-until-hms="${endMs}">${hms(endMs-Date.now())}</b></div>
     <div class="lc-cnts">${tile('c-ok',cnt.aktif,'Aktif',pc(cnt.aktif),'Sedang mengerjakan dan aktif')}${tile('c-idle',cnt.idle,'Idle',pc(cnt.idle),'Tersambung, tetapi belum ada jawaban baru lebih dari 3 menit')}${tile('c-off',hasOff?cnt.offline:'–','Offline',hasOff?pc(cnt.offline):'',hasOff?'Tidak ada sinyal dari perangkat siswa lebih dari 2 menit':'Perlu pembaruan Apps Script (heartbeat)')}${tile('c-done',sel===null?((j&&(state.jrErr||{})[j.JadwalID])?'–':'…'):sel,'Selesai',sel===null?'':pc(sel),'Sudah mengumpulkan ujian')}</div></div></div>`;
 }
+/* Jadwal HARI INI yang belum waktunya mulai: ditampilkan samar di dashboard admin dengan tanda waktu mulai. */
+function soonJadwal(d){
+  const off=dOff(d),now=Date.now()+off,n=new Date(now),out=[];
+  const day=t=>{const x=new Date(t);return x.getFullYear()+'-'+x.getMonth()+'-'+x.getDate()};
+  const today=day(now),paketAda=(state.adminData||{}).paket||[];
+  ((state.adminData||{}).jadwal||[]).forEach(j=>{
+    const st=new Date(j.TanggalMulai).getTime();
+    if(j.Status!=='AKTIF'||isNaN(st)||st<=now||day(st)!==today)return;
+    const pk=paketAda.find(p=>p.PaketID===j.PaketID);
+    if(pk&&pk.Status==='NONAKTIF')return;
+    out.push({j,pk:pk||{},start:st});
+  });
+  return out.sort((a,b)=>a.start-b.start);
+}
+function soonCardHtml(x,off){
+  const j=x.j,pk=x.pk,P=activeStudents().length;
+  const jam=new Date(x.start).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}).replace('.',':');
+  const startLocal=x.start-off;
+  return `<div class="panel live-card is-soon"><div class="lc-main"><span class="lc-badge soon"><i></i>BELUM DIMULAI</span><h3>${esc(j.NamaJadwal)}</h3>
+    <p class="muted tiny">👥 ${P} peserta · ⏱ ${esc(pk.DurasiMenit||'-')} menit${pk.MataPelajaran?' · '+esc(pk.MataPelajaran):''}</p>
+    <p class="soon-note">Kartu ini otomatis berubah menjadi “Ujian sedang berlangsung” saat waktu mulai tiba.</p>
+    <div class="lc-actions"><button type="button" class="btn light small-btn" onclick="adminPage('schedules')">Lihat jadwal</button></div></div>
+    <div class="lc-side"><div class="lc-time soon"><span class="tiny muted">DIMULAI PUKUL</span><b>${jam}</b><span class="tiny muted">Mulai dalam <span data-soon="${startLocal}">${hms(startLocal-Date.now())}</span></span></div></div></div>`;
+}
 function paintLiveCards(d){
   const box=$('dashLiveCards');if(!box)return;
   const off=dOff(d);
@@ -415,12 +439,14 @@ function paintLiveCards(d){
     act=state.lastActive.filter(x=>new Date(x.selesai).getTime()>nowS);
     if(!act.length)state.lastActive=null;
   }
+  let soonHtml='';
+  try{soonHtml=soonJadwal(d).slice(0,3).map(x=>soonCardHtml(x,off)).join('')}catch(e){console.error('soonCardHtml',e)}
   box.innerHTML=act.slice(0,3).map(x=>{
     try{return liveCardHtml(d,x,off)}
     catch(e){console.error('liveCardHtml',e);
       try{return liveCardHtml(d,x,off,true)}catch(e2){console.error('liveCardHtml (tanpa roster)',e2)}   // coba lagi tanpa hitungan "Selesai"
       return `<div class="panel live-card"><div class="lc-main"><span class="lc-badge"><i></i>UJIAN SEDANG BERLANGSUNG</span><h3>${esc(x.nama)}</h3><p class="muted tiny">Detail kartu gagal dimuat: ${esc(e&&e.message||e)}</p><div class="lc-actions"><button type="button" class="btn light small-btn" onclick="refreshDashboard(true)">↻ Muat ulang</button></div></div></div>`}
-  }).join('');
+  }).join('')+soonHtml;
 }
 function monitorNow(){const el=$('dashLive');if(el)el.scrollIntoView({behavior:'smooth',block:'start'});else toast('Belum ada peserta yang sedang mengerjakan.')}
 function detailUjian(id){state.hasilFilter={jadwalId:id,kelasId:''};adminPage('results')}
@@ -638,6 +664,9 @@ async function renderDashboard(tk){
   state.dashTimer=setInterval(()=>{if(tk!==state.navTicket||$('adminView').classList.contains('hidden')){clearInterval(state.dashTimer);return}
     document.querySelectorAll('[data-until]').forEach(el=>el.innerHTML=sisaText(Number(el.dataset.until)-Date.now()));
     document.querySelectorAll('[data-until-hms]').forEach(el=>el.textContent=hms(Number(el.dataset.untilHms)-Date.now()));
+    let mulai=false;
+    document.querySelectorAll('[data-soon]').forEach(el=>{const sisa=Number(el.dataset.soon)-Date.now();el.textContent=hms(sisa);if(sisa<=0)mulai=true});
+    if(mulai&&state.dash&&!state.soonBusy){state.soonBusy=1;try{paintLiveCards(state.dash)}catch(e){console.error(e)}refreshDashboard(true,true);setTimeout(()=>{state.soonBusy=0},4000)}
     document.querySelectorAll('[data-jr-since]').forEach(el=>{const n=Math.max(0,Math.floor((Date.now()-Number(el.dataset.jrSince))/1000));el.textContent='('+n+' dtk'+(n>=15?', server sedang lambat, mohon tunggu':'')+')'});
     const ck=$('dhTime');if(ck){const c=clockNow();ck.textContent=c.t;const cd=$('dhDate');if(cd)cd.textContent=c.d}
     if((state.dashTick=(state.dashTick||0)+1)%30===0)refreshDashboard(!!(state.dash&&state.dash.live&&state.dash.live.length),true);
