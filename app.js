@@ -105,7 +105,7 @@ function img(url,cls){return String(url||'').trim()?`<img class="${cls||'q-img'}
 function pj(s,d){try{const v=JSON.parse(s||'');return v==null?d:v}catch(e){return d}}
 function debounce(fn,ms){let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>fn(...a),ms)}}
 function openModal(title,html){$('modalTitle').textContent=title;$('modalBody').innerHTML=html;$('modal').classList.remove('hidden');document.body.classList.add('no-scroll');$('modalBody').scrollTop=0;math($('modalBody'))}
-function closeModal(){if(state.confirmRes){const f=state.confirmRes;state.confirmRes=null;f(false);return}$('modal').classList.add('hidden');document.body.classList.remove('no-scroll');$('modalBody').innerHTML='';state.modalData=null}
+function closeModal(){if(state.confirmRes){const f=state.confirmRes;state.confirmRes=null;f(false);return}$('modal').classList.add('hidden');$('modal').classList.remove('modal-token');document.body.classList.remove('no-scroll');$('modalBody').innerHTML='';state.modalData=null}
 $('modalClose').onclick=closeModal;$('modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('modal').classList.contains('hidden'))closeModal()});
 
@@ -1294,7 +1294,14 @@ async function loadStudent(){
   </div>`;
 }
 async function reviewExam(sesiId){try{toast('Memuat pembahasan...');const d=await call('apiStudentReview',state.token,sesiId);openModal('Pembahasan soal',reviewHtml(d,false))}catch(e){toast(e.message)}}
-function tokenBox(){return new Promise(res=>{openModal('Token ujian',`<form id="tokForm" class="form-grid one-col"><p class="muted" style="margin:0">Masukkan token yang dibacakan pengawas. Kosongkan jika ujian ini tanpa token.</p><div><input name="tok" autocomplete="off" autocapitalize="characters" maxlength="12" placeholder="Contoh: K7PX2M" style="text-transform:uppercase;letter-spacing:3px;font-weight:800;font-size:18px;text-align:center"></div><div class="form-actions confirm-actions"><button type="button" class="btn light" data-cf="0">Batal</button><button class="btn primary">Mulai ujian</button></div></form>`);
+function tokenBox(){return new Promise(res=>{openModal('Token ujian',`<form id="tokForm" class="tok" autocomplete="off">
+    <div class="tok-ico"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10.5" width="16" height="10" rx="2.5"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/><circle cx="12" cy="15.5" r="1.3"/></svg></div>
+    <h3 class="tok-title">Masukkan token ujian</h3>
+    <p class="tok-desc">Token dibacakan oleh pengawas ruangan. Kosongkan jika ujian ini tanpa token.</p>
+    <label class="tok-field"><span class="sr-only">Token ujian</span><input name="tok" class="tok-input" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="••••••" inputmode="text"></label>
+    <div class="tok-hint"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg><span>Token tidak membedakan huruf besar dan kecil.</span></div>
+    <div class="tok-actions"><button type="button" class="btn light" data-cf="0">Batal</button><button class="btn primary tok-go">Mulai ujian <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button></div>
+  </form>`);$('modal').classList.add('modal-token');
   state.confirmRes=v=>{state.confirmRes=null;closeModal();res(v===false?null:v)};
   const f=$('tokForm');f.onsubmit=e=>{e.preventDefault();state.confirmRes(f.elements.tok.value.trim().toUpperCase())};setTimeout(()=>f.elements.tok.focus(),50)})}
 async function startExam(id){const token=await tokenBox();if(token===null)return;if(state.starting)return;state.starting=true;if(!(await camPrepare())){state.starting=false;return}const cd=countdownStart();try{let loaded=false;const req=call('apiStartExam',state.token,id,token||'').then(r=>{loaded=true;return r});const [ex]=await Promise.all([req,cd.done.then(()=>{if(!loaded)cd.wait()})]);state.exam=ex;saveExamInfo(id,token||'');state.questionIndex=0;state.stimShown=null;show('examView');renderQuestion();startTimer();cd.cancel();guardStart()}catch(e){cd.cancel();camStop();state.exam=null;toast(e.message)}finally{state.starting=false}}
@@ -1425,14 +1432,29 @@ async function submitExam(auto){
 function showResultPending(){
   $('camBox').classList.add('hidden');
   show('studentView');
-  $('studentContent').innerHTML='<div class="panel result-box"><span class="pill">UJIAN SELESAI</span><h2>Hasil ujian</h2><div class="result-score result-wait">···</div><p>Jawaban sedang dikirim dan nilai dihitung...</p></div>';
+  $('studentContent').innerHTML='<div class="panel rs-card rs-wait"><span class="rs-chip"><i></i>Ujian selesai</span><h2 class="rs-title">Hasil ujian</h2><div class="rs-ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="rs-track" cx="60" cy="60" r="54"/></svg><div class="rs-spin"></div></div><p class="rs-msg">Jawaban sedang dikirim dan nilai dihitung…</p></div>';
   window.scrollTo(0,0);
 }
 function showExamResult(r,pesan){
   guardStop();state.exam=null;closeModal();show('studentView');
   const note=pesan?`<div class="notice">${esc(pesan)}</div>`:'';
-  if(r.tampilkan){$('studentContent').innerHTML=`<div class="panel result-box">${note}<span class="pill">UJIAN SELESAI</span><h2>Hasil ujian</h2><div class="result-score">${r.nilai}</div><p>Benar: ${r.benar} · Salah: ${r.salah} · Kosong: ${r.kosong}</p><div class="form-actions center-actions">${r.pembahasan&&r.sesiId?`<button class="btn light" onclick="reviewExam('${esc(r.sesiId)}')">Lihat pembahasan</button>`:''}<button class="btn primary" onclick="loadStudent()">Kembali ke dashboard</button></div></div>`}
-  else{$('studentContent').innerHTML=`<div class="panel result-box">${note}<span class="pill">UJIAN SELESAI</span><h2>Ujian berhasil dikirim</h2><p>Jawaban kamu sudah tersimpan. Nilai disimpan oleh sekolah.</p><div class="form-actions center-actions"><button class="btn primary" onclick="loadStudent()">Kembali ke dashboard</button></div></div>`}
+  const chip='<span class="rs-chip"><i></i>Ujian selesai</span>';
+  if(r.tampilkan){
+    const n=Number(r.nilai),ok=isFinite(n),pct=ok?Math.max(0,Math.min(100,n)):0,C=339.292,off=(C*(1-pct/100)).toFixed(2);
+    const tone=pct>=75?'good':pct>=50?'mid':'low';
+    const msg=pct>=85?'Luar biasa! Pertahankan hasil belajarmu.':pct>=70?'Bagus sekali, terus tingkatkan.':pct>=50?'Cukup baik. Pelajari pembahasan agar makin mantap.':'Jangan menyerah. Pelajari pembahasan lalu coba lagi.';
+    const total=(+r.benar||0)+(+r.salah||0)+(+r.kosong||0);
+    const tile=(k,l,v,ic)=>`<div class="rs-tile ${k}"><span class="rs-ti"><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg></span><b>${v}</b><small>${l}</small></div>`;
+    $('studentContent').innerHTML=`<div class="panel rs-card ${tone}">${note}${chip}<h2 class="rs-title">Hasil ujian</h2>
+      <div class="rs-ring" role="img" aria-label="Nilai ${esc(String(r.nilai))} dari 100"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="rs-track" cx="60" cy="60" r="54"/><circle class="rs-bar" cx="60" cy="60" r="54" style="--c:${C};--o:${off}"/></svg><div class="rs-num"><strong>${esc(String(r.nilai))}</strong><small>dari 100</small></div></div>
+      <p class="rs-msg">${msg}</p>
+      <div class="rs-stats">${tile('ok','Benar',r.benar,'<path d="m5 12.5 4.5 4.5L19 7.5"/>')}${tile('no','Salah',r.salah,'<path d="M6 6l12 12M18 6 6 18"/>')}${tile('em','Kosong',r.kosong,'<path d="M5 12h14"/>')}</div>
+      ${total?`<p class="rs-total">Total ${total} soal</p>`:''}
+      <div class="rs-actions">${r.pembahasan&&r.sesiId?`<button class="btn light" onclick="reviewExam('${esc(r.sesiId)}')">Lihat pembahasan</button>`:''}<button class="btn primary" onclick="loadStudent()">Kembali ke dashboard</button></div></div>`;
+  }else{
+    $('studentContent').innerHTML=`<div class="panel rs-card good">${note}${chip}<div class="rs-done"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div><h2 class="rs-title">Ujian berhasil dikirim</h2><p class="rs-msg">Jawaban kamu sudah tersimpan. Nilai disimpan oleh sekolah.</p><div class="rs-actions"><button class="btn primary" onclick="loadStudent()">Kembali ke dashboard</button></div></div>`;
+  }
+  window.scrollTo(0,0);
 }
 
 /* ---------- Anti-curang: layar penuh & deteksi pindah tab ---------- */
