@@ -270,8 +270,23 @@ const pad2=n=>String(n).padStart(2,'0');
 function hms(ms){ms=Math.max(0,Math.floor(ms/1000));return pad2(Math.floor(ms/3600))+':'+pad2(Math.floor(ms%3600/60))+':'+pad2(ms%60)}
 function clockNow(){const n=new Date();return{d:n.toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'}),t:pad2(n.getHours())+':'+pad2(n.getMinutes())+':'+pad2(n.getSeconds())}}
 function greetText(){const h=new Date().getHours();return h<4?'Selamat malam':h<11?'Selamat pagi':h<15?'Selamat siang':h<18?'Selamat sore':'Selamat malam'}
+/* Jadwal yang dianggap "sedang berlangsung" untuk kartu dashboard. Kartu tidak boleh hilang selama ujian masih jalan:
+   1) jadwal dari server, 2) jadwal yang jendela waktunya sedang berjalan (jaga-jaga data server tertinggal/ter-cache),
+   3) jadwal yang jendelanya sudah ditutup tetapi masih ada siswa yang mengerjakan. */
+function activeJadwal(d){
+  d=d||{};
+  const off=dOff(d),now=Date.now()+off,out=[],seen={};
+  const add=x=>{if(x&&x.nama&&!seen[x.nama]){seen[x.nama]=1;out.push(x)}};
+  (d.jadwalAktif||[]).forEach(add);
+  const J=((state.adminData||{}).jadwal)||[];
+  J.filter(j=>j.Status==='AKTIF'&&new Date(j.TanggalMulai).getTime()<=now&&new Date(j.TanggalSelesai).getTime()>=now)
+    .forEach(j=>add({nama:j.NamaJadwal,token:j.TokenUjian||'',selesai:j.TanggalSelesai}));
+  const last={};(d.live||[]).forEach(l=>{if(l&&l.jadwal)last[l.jadwal]=Math.max(last[l.jadwal]||0,Number(l.selesaiMs)||0)});
+  Object.keys(last).forEach(n=>{if(!seen[n]){const j=J.find(r=>r.NamaJadwal===n);add({nama:n,token:j?(j.TokenUjian||''):'',selesai:new Date(last[n]||now).toISOString()})}});
+  return out;
+}
 function helloHtml(d){
-  const c=clockNow(),n=(d.jadwalAktif||[]).length,nm=($('adminName')||{}).textContent||'Administrator';
+  const c=clockNow(),n=activeJadwal(d).length,nm=($('adminName')||{}).textContent||'Administrator';
   return `<div class="dash-hello"><div class="dh-text"><h3>${greetText()}, ${esc(nm)} 👋</h3><p>Selamat datang di panel CBT. Kelola ujian dan pantau aktivitas peserta dengan mudah.</p><span class="dh-status${n?' on':''}"><i></i>${n?n+' ujian sedang berlangsung':'Tidak ada ujian yang sedang berlangsung'}</span></div><div class="dh-clock"><b id="dhTime">${c.t}</b><span id="dhDate">${esc(c.d)}</span></div></div>`;
 }
 /* Status peserta: Aktif / Idle / Offline. Offline hanya bisa dipastikan bila server mengirim waktu aktivitas terakhir. */
@@ -347,7 +362,7 @@ function liveCardHtml(d,x,off){
 function paintLiveCards(d){
   const box=$('dashLiveCards');if(!box)return;
   const off=dOff(d);
-  box.innerHTML=(d.jadwalAktif||[]).slice(0,3).map(x=>liveCardHtml(d,x,off)).join('');
+  box.innerHTML=activeJadwal(d).slice(0,3).map(x=>{try{return liveCardHtml(d,x,off)}catch(e){console.error('liveCardHtml',e);return ''}}).join('');
 }
 function monitorNow(){const el=$('dashLive');if(el)el.scrollIntoView({behavior:'smooth',block:'start'});else toast('Belum ada peserta yang sedang mengerjakan.')}
 function detailUjian(id){state.hasilFilter={jadwalId:id,kelasId:''};adminPage('results')}
@@ -357,7 +372,7 @@ function dashSelJadwal(d){
   d=d||state.dash||{};const ad=state.adminData||{};
   const J=(ad.jadwal||[]).filter(j=>j.Status!=='NONAKTIF').sort((a,b)=>new Date(b.TanggalMulai)-new Date(a.TanggalMulai));
   if(!J.length)return{J,j:null};
-  const act=(d.jadwalAktif||[]).map(findJadwal).filter(Boolean),now=Date.now();
+  const act=activeJadwal(d).map(findJadwal).filter(Boolean),now=Date.now();
   const j=J.find(r=>r.JadwalID===state.dashJadwal)||act[0]||J.find(r=>new Date(r.TanggalSelesai)<now)||J[0];
   state.dashJadwal=j.JadwalID;
   return{J,j};
@@ -399,7 +414,7 @@ function dashCardFail(id,title,icoCls,ico,fn){
 function paintAttn(d){
   const box=$('dashAttn');if(!box)return;d=d||state.dash||{};
   try{
-    const items=attnItems(d),running=(d.jadwalAktif||[]).length>0||(d.live||[]).length>0;
+    const items=attnItems(d),running=activeJadwal(d).length>0||(d.live||[]).length>0;
     const sub=items.length?items.length+' peserta perlu dipantau':running?'Semua peserta berjalan normal':'Menunggu ujian dimulai';
     const head=`<div class="dc-head"><span class="dc-ico warn">${DASH_IC.alert}</span><div class="dc-title"><h3>Perlu perhatian</h3><p>${sub}</p></div>${items.length?`<span class="pill off dc-count">${items.length} siswa</span>`:''}</div>`;
     const li=it=>{const c=it.sev>=3?'hi':it.sev===2?'mid':'lo',nm=String(it.x.nama||'?').trim();
@@ -473,7 +488,7 @@ function paintBelum(d){
 }
 async function enrichDashboard(d){
   const tk=state.navTicket;d=d||state.dash;if(!d)return;
-  const ids={};(d.jadwalAktif||[]).forEach(x=>{const j=findJadwal(x);if(j)ids[j.JadwalID]=25000});
+  const ids={};activeJadwal(d).forEach(x=>{const j=findJadwal(x);if(j)ids[j.JadwalID]=25000});
   if(state.dashJadwal&&!(state.dashJadwal in ids))ids[state.dashJadwal]=ids[state.dashJadwal]||120000;
   try{await Promise.all(Object.keys(ids).map(id=>jadwalResults(id,false,ids[id])))}catch(e){return}
   if(tk!==state.navTicket||!$('dashLiveCards'))return;
