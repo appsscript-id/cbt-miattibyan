@@ -588,11 +588,15 @@ async function ensureAdminKeys(keys){
   return ad;
 }
 /* ---------- Berita acara pelaksanaan ujian (cetak) ---------- */
-function printHtmlA4(html,withMath){
+function printHtmlA4(html,withMath,fileName){
   const pa=$('printArea');pa.innerHTML=html;if(withMath)math(pa);
   let ps=$('pageSizeStyle');if(!ps){ps=document.createElement('style');ps.id='pageSizeStyle';document.head.appendChild(ps)}
-  ps.textContent='@media print{@page{size:A4 portrait;margin:15mm}}';
+  ps.textContent='@media print{@page{size:A4 portrait;margin:15mm 15mm 18mm;@bottom-center{content:"Halaman " counter(page) " dari " counter(pages);font:9pt Arial,sans-serif;color:#667}}}';
   const imgs=[...pa.querySelectorAll('img')];
+  /* judul dokumen = nama file bawaan saat "Simpan sebagai PDF" */
+  const judulAsal=document.title;
+  if(fileName){document.title=String(fileName).replace(/[\\\/:*?"<>|]+/g,' ').trim().replace(/\s+/g,'_').slice(0,90);
+    const balik=()=>{document.title=judulAsal;window.removeEventListener('afterprint',balik)};window.addEventListener('afterprint',balik);setTimeout(balik,120000)}
   Promise.all(imgs.map(i=>i.complete?1:new Promise(r=>{i.onload=i.onerror=r;setTimeout(r,2500)}))).then(()=>window.print());
 }
 async function beritaAcara(jid){
@@ -1179,7 +1183,7 @@ function lembarHtml(d,admin,extra,cetak){
   }).join('');
   const nama=S.namaSekolah||'',sub=[S.alamat,S.npsn?'NPSN '+S.npsn:'',S.tahunAjaran?'Tahun Ajaran '+S.tahunAjaran:''].filter(Boolean).join(' · ');
   const logo=S.logo?`<img src="${esc(driveUrl(S.logo))}" alt="">`:`<span class="lj-logo">CBT</span>`;
-  const bar=cetak?'':`<div class="lj-bar"><button type="button" class="btn primary small-btn" data-mact="printLembar">🖨 Cetak / Simpan PDF</button></div>`;
+  const bar=cetak?'':`<div class="lj-bar"><button type="button" class="btn primary small-btn" data-mact="printLembar">⬇ Unduh PDF / Cetak</button></div>`;
   return `<div class="lj">${bar}
     <header class="lj-kop">${logo}<div class="lj-kop-t"><b>${esc(nama||'CBT TKA SD')}</b>${sub?`<span>${esc(sub)}</span>`:''}</div><div class="lj-doc"><small>DOKUMEN</small><strong>Lembar Hasil Ujian</strong></div></header>
     <div class="lj-top"><div class="lj-id">${idr.map(r=>`<div><span>${r[0]}</span><b>${esc(r[1])}</b></div>`).join('')}</div>
@@ -1191,7 +1195,17 @@ function lembarHtml(d,admin,extra,cetak){
     ${qs||'<div class="empty">Belum ada soal.</div>'}
     <footer class="lj-foot">Dokumen ini dibuat otomatis oleh sistem CBT${nama?' '+esc(nama):''} pada ${esc(new Date().toLocaleString('id-ID'))}.</footer></div>`;
 }
-function printLembar(){const L=state.lembar;if(!L){toast('Data lembar hasil tidak ditemukan.');return}printHtmlA4(lembarHtml(L.d,L.admin,'',true),true)}
+function namaFileLembar(d){
+  const s=d.siswa&&d.siswa.nama?d.siswa.nama:(state.profile||{}).nama||'';
+  const tgl=new Date(d.selesai||Date.now()),t=isNaN(tgl)?'':tgl.toISOString().slice(0,10);
+  return ['Hasil_Ujian',s,d.mapel||d.paket,t].filter(Boolean).join('_');
+}
+function printLembar(){const L=state.lembar;if(!L){toast('Data lembar hasil tidak ditemukan.');return}printHtmlA4(lembarHtml(L.d,L.admin,'',true),true,namaFileLembar(L.d))}
+/* Unduh PDF langsung dari layar hasil / daftar nilai siswa */
+async function unduhPdfSiswa(sesiId){
+  try{toast('Menyiapkan PDF...');const d=await call('apiStudentReview',state.token,sesiId);state.lembar={d,admin:false};printHtmlA4(lembarHtml(d,false,'',true),true,namaFileLembar(d))}
+  catch(e){toast(e.message)}
+}
 
 /* ---------- Kartu peserta ---------- */
 /* QR code alamat aplikasi (pustaka qrcode-generator; cadangan: layanan api.qrserver.com) */
@@ -1484,7 +1498,7 @@ async function loadStudent(){
     <div class="sd-meta"><span>${ic.book}${esc(j.mapel)}</span><span>${ic.clock}${esc(j.durasi)} menit</span></div>
     <button class="btn ${done||soon?'light':'primary'} full" ${done||soon?'disabled':''} onclick="startExam('${esc(j.id)}')">${done?'Sudah selesai':soon?'Dimulai pukul '+jam:'Mulai ujian'}</button></article>`};
   const exams=jad.length?`<div class="sd-exams">${jadA.concat(jad.filter(j=>j.status==='BELUM_MULAI')).map(card).join('')}</div>`:`<div class="sd-empty"><span class="sd-ico">${ic.clock}</span><b>Belum ada ujian</b><p>Ujian akan muncul di sini setelah dijadwalkan oleh sekolah.</p></div>`;
-  const rows=res.map(r=>{const n=Number(r.nilai),ok=r.nilai!==''&&r.nilai!=null&&!isNaN(n);return [`<b>${esc(r.mapel)}</b>`,r.benar,r.total,ok?`<span class="sd-score ${band(n)}">${n}</span>`:'-',fmt(r.tanggal),r.pembahasan?`<button class="btn light mini" onclick="reviewExam('${esc(r.sesiId)}')">Lihat</button>`:'<span class="muted">-</span>']});
+  const rows=res.map(r=>{const n=Number(r.nilai),ok=r.nilai!==''&&r.nilai!=null&&!isNaN(n);return [`<b>${esc(r.mapel)}</b>`,r.benar,r.total,ok?`<span class="sd-score ${band(n)}">${n}</span>`:'-',fmt(r.tanggal),r.pembahasan?`<button class="btn light mini" onclick="reviewExam('${esc(r.sesiId)}')">Lihat</button> <button class="btn light mini" onclick="unduhPdfSiswa('${esc(r.sesiId)}')">PDF</button>`:'<span class="muted">-</span>']});
   $('studentContent').classList.remove('rs-center');
   $('studentContent').innerHTML=`
   <section class="sd-hero">
@@ -1665,7 +1679,7 @@ function showExamResult(r,pesan){
       <p class="rs-msg">${msg}</p>
       <div class="rs-stats">${tile('ok','Benar',r.benar,'<path d="m5 12.5 4.5 4.5L19 7.5"/>')}${tile('no','Salah',r.salah,'<path d="M6 6l12 12M18 6 6 18"/>')}${tile('em','Kosong',r.kosong,'<path d="M5 12h14"/>')}</div>
       ${total?`<p class="rs-total">Total ${total} soal</p>`:''}
-      <div class="rs-actions">${r.pembahasan&&r.sesiId?`<button class="btn light" onclick="reviewExam('${esc(r.sesiId)}')">Lihat pembahasan</button>`:''}<button class="btn primary" onclick="loadStudent()">Kembali ke dashboard</button></div></div>`;
+      <div class="rs-actions">${r.pembahasan&&r.sesiId?`<button class="btn light" onclick="reviewExam('${esc(r.sesiId)}')">Lihat pembahasan</button><button class="btn light" onclick="unduhPdfSiswa('${esc(r.sesiId)}')">Unduh PDF</button>`:''}<button class="btn primary" onclick="loadStudent()">Kembali ke dashboard</button></div></div>`;
   }else{
     $('studentContent').classList.add('rs-center');$('studentContent').innerHTML=`<div class="panel rs-card">${note}${chip}<div class="rs-done"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div><h2 class="rs-title">Ujian berhasil dikirim</h2><p class="rs-msg">Jawaban kamu sudah tersimpan. Nilai disimpan oleh sekolah.</p><div class="rs-actions"><button class="btn primary" onclick="loadStudent()">Kembali ke dashboard</button></div></div>`;
   }
