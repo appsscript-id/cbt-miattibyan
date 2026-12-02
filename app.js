@@ -1291,6 +1291,7 @@ async function loadStudent(){
     <button class="btn ${done||soon?'light':'primary'} full" ${done||soon?'disabled':''} onclick="startExam('${esc(j.id)}')">${done?'Sudah selesai':soon?'Dimulai pukul '+jam:'Mulai ujian'}</button></article>`};
   const exams=jad.length?`<div class="sd-exams">${jadA.concat(jad.filter(j=>j.status==='BELUM_MULAI')).map(card).join('')}</div>`:`<div class="sd-empty"><span class="sd-ico">${ic.clock}</span><b>Belum ada ujian</b><p>Ujian akan muncul di sini setelah dijadwalkan oleh sekolah.</p></div>`;
   const rows=res.map(r=>{const n=Number(r.nilai),ok=r.nilai!==''&&r.nilai!=null&&!isNaN(n);return [`<b>${esc(r.mapel)}</b>`,r.benar,r.total,ok?`<span class="sd-score ${band(n)}">${n}</span>`:'-',fmt(r.tanggal),r.pembahasan?`<button class="btn light mini" onclick="reviewExam('${esc(r.sesiId)}')">Lihat</button>`:'<span class="muted">-</span>']});
+  $('studentContent').classList.remove('rs-center');
   $('studentContent').innerHTML=`
   <section class="sd-hero">
     <div class="sd-hero-main"><p class="sd-date">${esc(tgl)}</p><h2>${sapa}, ${esc(p.nama)}</h2><div class="sd-chips">${chips}</div></div>
@@ -1452,7 +1453,7 @@ async function submitExam(auto){
 function showResultPending(){
   $('camBox').classList.add('hidden');
   show('studentView');
-  $('studentContent').innerHTML='<div class="panel rs-card rs-wait"><span class="rs-chip"><i></i>Ujian selesai</span><h2 class="rs-title">Hasil ujian</h2><div class="rs-ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="rs-track" cx="60" cy="60" r="54"/></svg><div class="rs-spin"></div></div><p class="rs-msg">Jawaban sedang dikirim dan nilai dihitung…</p></div>';
+  $('studentContent').classList.add('rs-center');$('studentContent').innerHTML='<div class="panel rs-card rs-wait"><span class="rs-chip"><i></i>Ujian selesai</span><h2 class="rs-title">Hasil ujian</h2><div class="rs-ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="rs-track" cx="60" cy="60" r="54"/></svg><div class="rs-spin"></div></div><p class="rs-msg">Jawaban sedang dikirim dan nilai dihitung…</p></div>';
   window.scrollTo(0,0);
 }
 function showExamResult(r,pesan){
@@ -1465,14 +1466,14 @@ function showExamResult(r,pesan){
     const msg=pct>=85?'Luar biasa! Pertahankan hasil belajarmu.':pct>=70?'Bagus sekali, terus tingkatkan.':pct>=50?'Cukup baik. Pelajari pembahasan agar makin mantap.':'Jangan menyerah. Pelajari pembahasan lalu coba lagi.';
     const total=(+r.benar||0)+(+r.salah||0)+(+r.kosong||0);
     const tile=(k,l,v,ic)=>`<div class="rs-tile ${k}"><span class="rs-ti"><svg viewBox="0 0 24 24" aria-hidden="true">${ic}</svg></span><b>${v}</b><small>${l}</small></div>`;
-    $('studentContent').innerHTML=`<div class="panel rs-card">${note}${chip}<h2 class="rs-title">Hasil ujian</h2>
+    $('studentContent').classList.add('rs-center');$('studentContent').innerHTML=`<div class="panel rs-card">${note}${chip}<h2 class="rs-title">Hasil ujian</h2>
       <div class="rs-ring" role="img" aria-label="Nilai ${esc(String(r.nilai))} dari 100"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="rs-track" cx="60" cy="60" r="54"/><circle class="rs-bar" cx="60" cy="60" r="54" style="--c:${C};--o:${off}"/></svg><div class="rs-num"><strong>${esc(String(r.nilai))}</strong><small>dari 100</small></div></div>
       <p class="rs-msg">${msg}</p>
       <div class="rs-stats">${tile('ok','Benar',r.benar,'<path d="m5 12.5 4.5 4.5L19 7.5"/>')}${tile('no','Salah',r.salah,'<path d="M6 6l12 12M18 6 6 18"/>')}${tile('em','Kosong',r.kosong,'<path d="M5 12h14"/>')}</div>
       ${total?`<p class="rs-total">Total ${total} soal</p>`:''}
       <div class="rs-actions">${r.pembahasan&&r.sesiId?`<button class="btn light" onclick="reviewExam('${esc(r.sesiId)}')">Lihat pembahasan</button>`:''}<button class="btn primary" onclick="loadStudent()">Kembali ke dashboard</button></div></div>`;
   }else{
-    $('studentContent').innerHTML=`<div class="panel rs-card">${note}${chip}<div class="rs-done"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div><h2 class="rs-title">Ujian berhasil dikirim</h2><p class="rs-msg">Jawaban kamu sudah tersimpan. Nilai disimpan oleh sekolah.</p><div class="rs-actions"><button class="btn primary" onclick="loadStudent()">Kembali ke dashboard</button></div></div>`;
+    $('studentContent').classList.add('rs-center');$('studentContent').innerHTML=`<div class="panel rs-card">${note}${chip}<div class="rs-done"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></div><h2 class="rs-title">Ujian berhasil dikirim</h2><p class="rs-msg">Jawaban kamu sudah tersimpan. Nilai disimpan oleh sekolah.</p><div class="rs-actions"><button class="btn primary" onclick="loadStudent()">Kembali ke dashboard</button></div></div>`;
   }
   window.scrollTo(0,0);
 }
