@@ -1305,6 +1305,7 @@ async function loadStudent(){
           <li><span class="sd-ico">${ic.cam}</span><div><b>Izinkan kamera</b><small>Kamera aktif selama ujian berlangsung.</small></div></li>
           <li><span class="sd-ico">${ic.wifi}</span><div><b>Cek koneksi</b><small>Pastikan internet stabil dan baterai cukup.</small></div></li>
         </ul>
+        <div class="sd-help"><b>Butuh bantuan?</b>Tanyakan kepada pengawas ruangan sebelum ujian dimulai.</div>
       </div>
     </aside>
   </div>`;
