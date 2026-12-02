@@ -1075,25 +1075,40 @@ function renderSchedules(){
 }
 
 /* ---------- Hasil ujian ---------- */
+function hasilSF(){const F=state.hasilFilter||{};return{jadwalId:F.jadwalId||'',kelasId:F.kelasId||''}}
+function cocokSiswa(nm){const c=String((state.hasilFilter||{}).siswa||'').trim().toLowerCase();return !c||String(nm||'').toLowerCase().indexOf(c)>=0}
 async function loadResults(reset){
   if(reset||!state.hasil){state.hasil={rows:[],total:0};$('adminContent').innerHTML='<div class="empty">Memuat data...</div>'}
   try{
-    const r=await call('apiHasilPage',state.token,30,state.hasil.rows.length,state.hasilFilter);
+    const cari=String((state.hasilFilter||{}).siswa||'').trim(),sf=hasilSF(),H=state.hasil;
+    let r=await call('apiHasilPage',state.token,cari?100:30,H.rows.length,sf);
     if(!r)throw new Error('Data dari server kosong. Deploy ulang web app dengan versi baru.');
-    state.hasil.rows=state.hasil.rows.concat(r.rows);state.hasil.total=r.total;
+    H.rows=H.rows.concat(r.rows);H.total=r.total;
+    /* filter siswa: ambil semua halaman agar pencarian nama mencakup seluruh hasil */
+    for(let g=0;cari&&H.rows.length<H.total&&g<80;g++){
+      r=await call('apiHasilPage',state.token,100,H.rows.length,sf);
+      if(!r||!r.rows||!r.rows.length)break;
+      H.rows=H.rows.concat(r.rows);H.total=r.total;
+    }
     paintResults();
   }catch(e){toast(e.message)}
 }
 function paintResults(){
-  const h=state.hasil,ad=state.adminData||{},F=state.hasilFilter;
-  const filters=`<div class="panel form-panel filters"><div><label>Jadwal</label><select id="fJadwal">${opt('','Semua jadwal',!F.jadwalId)}${(ad.jadwal||[]).map(j=>opt(j.JadwalID,j.NamaJadwal,j.JadwalID===F.jadwalId)).join('')}</select></div><div><label>Kelas</label><select id="fKelas">${opt('','Semua kelas',!F.kelasId)}${(ad.kelas||[]).map(k=>opt(k.KelasID,k.NamaKelas,k.KelasID===F.kelasId)).join('')}</select></div><div class="filter-actions"><button class="btn light" onclick="loadResults(true)">Muat ulang</button><button class="btn primary" onclick="exportHasil()">Ekspor Excel</button><button class="btn light" onclick="analisisSoal()" ${F.jadwalId?'':'title="Pilih jadwal dulu"'}>Analisis soal</button><button class="btn light" onclick="beritaAcara()" title="Pilih jadwal terlebih dahulu">Berita acara</button><button class="btn light" onclick="tutupSesi()">Tutup sesi kedaluwarsa</button></div></div>`;
-  $('adminContent').innerHTML=pageHead('Hasil ujian','Menampilkan '+h.rows.length+' dari '+h.total+' hasil'+((F.jadwalId||F.kelasId)?' (terfilter)':' terbaru')+'. Klik Detail untuk melihat jawaban siswa.')+filters
-  +`<div class="panel table-panel"><h3>Rekap hasil</h3>${table(['Nama Siswa','Kelas','Mata Pelajaran','Benar','Salah','Kosong','Nilai','Pelanggaran','Waktu selesai','Aksi'],h.rows.map(x=>[esc(x.namaSiswa),esc(x.namaKelas),esc(x.MataPelajaran),x.JumlahBenar,x.JumlahSalah,x.JumlahKosong,x.Nilai,Number(x.Pelanggaran)?`<span class="pill off">${Number(x.Pelanggaran)}×</span>`:'<span class="muted">0</span>',dateText(x.WaktuSelesai),`<button class="btn light mini" data-act="detail" data-id="${esc(x.SesiID)}">Detail</button>`]))}${h.rows.length<h.total?'<div class="center" style="margin-top:14px"><button class="btn light" onclick="loadResults()">Muat lebih banyak</button></div>':''}</div>`;
-  const apply=()=>{state.hasilFilter={jadwalId:$('fJadwal').value,kelasId:$('fKelas').value};loadResults(true)};
+  const h=state.hasil,ad=state.adminData||{},F=state.hasilFilter||{};
+  const cari=String(F.siswa||'').trim(),rows=cari?h.rows.filter(x=>cocokSiswa(x.namaSiswa)):h.rows;
+  const kelasPilih=ad.kelas&&F.kelasId?F.kelasId:'';
+  const saran=activeStudents().filter(s=>!kelasPilih||s.KelasID===kelasPilih).slice(0,1500).map(s=>`<option value="${esc(s.NamaSiswa)}"></option>`).join('');
+  const filters=`<div class="panel form-panel filters filters3"><div><label>Jadwal</label><select id="fJadwal">${opt('','Semua jadwal',!F.jadwalId)}${(ad.jadwal||[]).map(j=>opt(j.JadwalID,j.NamaJadwal,j.JadwalID===F.jadwalId)).join('')}</select></div><div><label>Kelas</label><select id="fKelas">${opt('','Semua kelas',!F.kelasId)}${(ad.kelas||[]).map(k=>opt(k.KelasID,k.NamaKelas,k.KelasID===F.kelasId)).join('')}</select></div><div><label>Siswa</label><div class="fsiswa-wrap"><input id="fSiswa" type="search" list="fSiswaList" placeholder="Cari nama siswa..." autocomplete="off" value="${esc(F.siswa||'')}"><datalist id="fSiswaList">${saran}</datalist></div></div><div class="filter-actions"><button class="btn light" onclick="loadResults(true)">Muat ulang</button><button class="btn primary" onclick="exportHasil()">Ekspor Excel</button><button class="btn light" onclick="analisisSoal()" ${F.jadwalId?'':'title="Pilih jadwal dulu"'}>Analisis soal</button><button class="btn light" onclick="beritaAcara()" title="Pilih jadwal terlebih dahulu">Berita acara</button><button class="btn light" onclick="tutupSesi()">Tutup sesi kedaluwarsa</button></div></div>`;
+  $('adminContent').innerHTML=pageHead('Hasil ujian','Menampilkan '+rows.length+' dari '+h.total+' hasil'+((F.jadwalId||F.kelasId||cari)?' (terfilter)':' terbaru')+'. Klik Detail untuk melihat jawaban siswa.')+filters
+  +`<div class="panel table-panel"><h3>Rekap hasil</h3>${table(['Nama Siswa','Kelas','Mata Pelajaran','Benar','Salah','Kosong','Nilai','Pelanggaran','Waktu selesai','Aksi'],rows.map(x=>[esc(x.namaSiswa),esc(x.namaKelas),esc(x.MataPelajaran),x.JumlahBenar,x.JumlahSalah,x.JumlahKosong,x.Nilai,Number(x.Pelanggaran)?`<span class="pill off">${Number(x.Pelanggaran)}×</span>`:'<span class="muted">0</span>',dateText(x.WaktuSelesai),`<button class="btn light mini" data-act="detail" data-id="${esc(x.SesiID)}">Detail</button>`]))}${!cari&&h.rows.length<h.total?'<div class="center" style="margin-top:14px"><button class="btn light" onclick="loadResults()">Muat lebih banyak</button></div>':''}</div>`;
+  const apply=()=>{state.hasilFilter={jadwalId:$('fJadwal').value,kelasId:$('fKelas').value,siswa:$('fSiswa').value.trim()};loadResults(true)};
   $('fJadwal').onchange=apply;$('fKelas').onchange=apply;
+  const fs=$('fSiswa');fs.onchange=apply;fs.onsearch=apply;fs.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();apply()}};
 }
 async function exportHasil(){
-  try{toast('Menyiapkan file...');const r=await call('apiExportHasil',state.token,state.hasilFilter);
+  try{toast('Menyiapkan file...');const r=await call('apiExportHasil',state.token,hasilSF());
+    const cari=String((state.hasilFilter||{}).siswa||'').trim();
+    if(cari){const ix=(r.header||[]).findIndex(x=>/nama/i.test(String(x)));if(ix>=0)r.rows=r.rows.filter(row=>cocokSiswa(row[ix]))}
     if(!r.rows.length){toast('Tidak ada data untuk diekspor.');return}
     downloadTable('hasil_ujian_'+new Date().toISOString().slice(0,10),[r.header,...r.rows]);
   }catch(e){toast(e.message)}

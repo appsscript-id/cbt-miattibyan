@@ -1174,3 +1174,10 @@ html[data-theme="violet"] .sd-exam,html[data-theme="violet"] .sd-empty{border-ra
   .lj-q{margin-bottom:9px;padding:10px 12px}
   .lj-opts{gap:4px}
 }
+
+/* Filter hasil ujian: Jadwal | Kelas | Siswa, tombol aksi di baris sendiri */
+.filters.filters3{grid-template-columns:1fr 1fr 1.4fr}
+.filters.filters3 .filter-actions{grid-column:1/-1;margin-top:8px}
+.filters .fsiswa-wrap input{width:100%}
+@media(max-width:900px){.filters.filters3{grid-template-columns:1fr 1fr}.filters.filters3>div:nth-child(3){grid-column:1/-1}}
+@media(max-width:600px){.filters.filters3{grid-template-columns:1fr}}
