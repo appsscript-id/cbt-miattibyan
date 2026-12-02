@@ -134,9 +134,9 @@ function opt(value,label,selected){return `<option value="${esc(value)}"${select
 function randomToken(){const c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let t='';const a=new Uint32Array(6);crypto.getRandomValues(a);a.forEach(x=>t+=c[x%c.length]);return t}
 /* Status jadwal otomatis dari tanggal: tidak mengubah data di sheet. NONAKTIF manual tetap diutamakan. */
 function pillJadwal(j){
-  if(String(j.Status)==='NONAKTIF')return pillStatus('NONAKTIF');
   const now=Date.now(),mu=new Date(j.TanggalMulai).getTime(),se=new Date(j.TanggalSelesai).getTime();
   if(se<now)return '<span class="pill" style="background:#eef1f6;color:#66728a">SELESAI</span>';
+  if(String(j.Status)==='NONAKTIF')return pillStatus('NONAKTIF');
   if(mu>now)return '<span class="pill warn">TERJADWAL</span>';
   return '<span class="pill">BERLANGSUNG</span>';
 }
