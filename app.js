@@ -132,6 +132,14 @@ function dateText(v){if(!v)return '-';const d=new Date(v);return isNaN(d)?String
 function toLocalInput(v){const d=new Date(v);if(isNaN(d))return '';const p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`}
 function opt(value,label,selected){return `<option value="${esc(value)}"${selected?' selected':''}>${esc(label)}</option>`}
 function randomToken(){const c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let t='';const a=new Uint32Array(6);crypto.getRandomValues(a);a.forEach(x=>t+=c[x%c.length]);return t}
+/* Status jadwal otomatis dari tanggal: tidak mengubah data di sheet. NONAKTIF manual tetap diutamakan. */
+function pillJadwal(j){
+  if(String(j.Status)==='NONAKTIF')return pillStatus('NONAKTIF');
+  const now=Date.now(),mu=new Date(j.TanggalMulai).getTime(),se=new Date(j.TanggalSelesai).getTime();
+  if(se<now)return '<span class="pill" style="background:#eef1f6;color:#66728a">SELESAI</span>';
+  if(mu>now)return '<span class="pill warn">TERJADWAL</span>';
+  return '<span class="pill">BERLANGSUNG</span>';
+}
 function pillStatus(s){return `<span class="pill ${String(s)==='NONAKTIF'?'off':''}">${esc(s||'-')}</span>`}
 /* ---------- Rumus (KaTeX), gambar, modal ---------- */
 const MATH_OPT={delimiters:[{left:'$$',right:'$$',display:true},{left:'\\[',right:'\\]',display:true},{left:'\\(',right:'\\)',display:false},{left:'$',right:'$',display:false}],throwOnError:false,macros:{'\\frac':'\\dfrac'},ignoredTags:['script','noscript','style','textarea','pre','code','option','select','input']};
@@ -1069,7 +1077,7 @@ function renderSchedules(){
   $('adminContent').innerHTML=pageHead('Jadwal ujian','Tentukan rentang waktu peserta dapat memulai ujian.')
   +`<div class="panel form-panel"><h3>${formTitle('jadwal','jadwal')}</h3>${paket.length?'':'<div class="notice">Buat paket ujian terlebih dahulu.</div>'}<form id="scheduleForm" class="form-grid"><div><label>Paket ujian *</label><select name="paketId" required>${paket.map(p=>opt(p.PaketID,p.NamaPaket,p.PaketID===v.PaketID)).join('')}</select></div><div><label>Nama jadwal *</label><input name="nama" required placeholder="Contoh: Simulasi TKA Gelombang 1" value="${esc(v.NamaJadwal||'')}"></div><div><label>Mulai *</label><input name="mulai" type="datetime-local" required value="${ed?toLocalInput(v.TanggalMulai):''}"></div><div><label>Selesai *</label><input name="selesai" type="datetime-local" required value="${ed?toLocalInput(v.TanggalSelesai):''}"></div><div><label>Token (opsional)</label><div class="inline-field"><input name="token" value="${esc(ed?(v.TokenUjian||''):randomToken())}" placeholder="Kosongkan = tanpa token"><button type="button" class="btn light small-btn" data-act="gentoken">Acak</button></div></div><div class="form-actions"><button class="btn primary">${ed?'Simpan perubahan':'Simpan jadwal'}</button>${cancelBtn('jadwal')}</div></form></div>`
   +listPanel('jadwal','Daftar jadwal',['Nama Jadwal','Paket','Mulai','Selesai','Token','Status','Aksi'],d.jadwal,j=>[j.NamaJadwal,pName(j.PaketID)].join(' '),
-    j=>[esc(j.NamaJadwal),esc(pName(j.PaketID)),dateText(j.TanggalMulai),dateText(j.TanggalSelesai),esc(j.TokenUjian||'-'),pillStatus(j.Status),actBtns('jadwal',j.JadwalID,j.Status,`<button class="btn light mini" data-act="regentoken" data-id="${esc(j.JadwalID)}">Token baru</button>`)]);
+    j=>[esc(j.NamaJadwal),esc(pName(j.PaketID)),dateText(j.TanggalMulai),dateText(j.TanggalSelesai),esc(j.TokenUjian||'-'),pillJadwal(j),actBtns('jadwal',j.JadwalID,j.Status,`<button class="btn light mini" data-act="regentoken" data-id="${esc(j.JadwalID)}">Token baru</button>`)]);
   paintList('jadwal');
   $('scheduleForm').onsubmit=async e=>{e.preventDefault();const x=Object.fromEntries(new FormData(e.target));if(ed)x.id=ed.JadwalID;try{await call('apiSaveSchedule',state.token,x);toast(ed?'Perubahan tersimpan':'Jadwal tersimpan');state.edit.jadwal=null;adminPage('schedules',true)}catch(err){toast(err.message)}};
 }
