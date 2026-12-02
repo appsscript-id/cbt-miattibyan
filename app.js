@@ -374,7 +374,7 @@ function retryDash(){
 }
 /* Status tiap siswa aktif untuk satu jadwal: selesai / mengerjakan / belum */
 function rosterOf(j,rows,live){
-  const ad=state.adminData||{},kn=id=>((ad.kelas||[]).find(k=>k.KelasID===id)||{}).NamaKelas||'-';
+  const ad=state.adminData||{},kn=id=>String(((ad.kelas||[]).find(k=>k.KelasID===id)||{}).NamaKelas||'-');   // String(): nama kelas seperti "6" dibaca Sheets sebagai angka, .localeCompare akan error
   const byId={},byKey={};
   (rows||[]).forEach(r=>{if(r.SiswaID)byId[r.SiswaID]=r;byKey[normKey(r.namaSiswa,r.namaKelas)]=r});
   const lv={};(live||[]).filter(l=>l.jadwal===j.NamaJadwal).forEach(l=>{lv[normKey(l.nama,l.kelas)]=l});
@@ -386,12 +386,12 @@ function rosterOf(j,rows,live){
   }).sort((a,b)=>a.kelas.localeCompare(b.kelas)||String(a.s.NamaSiswa).localeCompare(String(b.s.NamaSiswa)));
   return{list,c};
 }
-function liveCardHtml(d,x,off){
+function liveCardHtml(d,x,off,noRoster){
   const j=findJadwal(x),ad=state.adminData||{},P=activeStudents().length;
   const paket=j?((ad.paket||[]).find(p=>p.PaketID===j.PaketID)||{}):{};
   const live=(d.live||[]).filter(l=>l.jadwal===x.nama),cnt={aktif:0,idle:0,offline:0};
   live.forEach(l=>cnt[liveState(l,off)]++);
-  const cache=j&&(state.jrCache||{})[j.JadwalID],R=cache?rosterOf(j,cache.rows,d.live):null;
+  const cache=j&&(state.jrCache||{})[j.JadwalID],R=(cache&&!noRoster)?rosterOf(j,cache.rows,d.live):null;
   const sel=R?R.c.selesai:null,pctLive=live.reduce((a,l)=>a+(l.total?l.terjawab/l.total*100:0),0);
   const avg=P?Math.min(100,Math.round(((sel||0)*100+pctLive)/P)):0;
   const hasOff=!!d.hbOn||live.some(l=>liveTs(l)),pc=n=>P?Math.round(n/P*100)+'%':'0%';
@@ -418,7 +418,8 @@ function paintLiveCards(d){
   box.innerHTML=act.slice(0,3).map(x=>{
     try{return liveCardHtml(d,x,off)}
     catch(e){console.error('liveCardHtml',e);
-      return `<div class="panel live-card"><div class="lc-main"><span class="lc-badge"><i></i>UJIAN SEDANG BERLANGSUNG</span><h3>${esc(x.nama)}</h3><p class="muted tiny">Detail kartu gagal dimuat.</p><div class="lc-actions"><button type="button" class="btn light small-btn" onclick="refreshDashboard(true)">↻ Muat ulang</button></div></div></div>`}
+      try{return liveCardHtml(d,x,off,true)}catch(e2){console.error('liveCardHtml (tanpa roster)',e2)}   // coba lagi tanpa hitungan "Selesai"
+      return `<div class="panel live-card"><div class="lc-main"><span class="lc-badge"><i></i>UJIAN SEDANG BERLANGSUNG</span><h3>${esc(x.nama)}</h3><p class="muted tiny">Detail kartu gagal dimuat: ${esc(e&&e.message||e)}</p><div class="lc-actions"><button type="button" class="btn light small-btn" onclick="refreshDashboard(true)">↻ Muat ulang</button></div></div></div>`}
   }).join('');
 }
 function monitorNow(){const el=$('dashLive');if(el)el.scrollIntoView({behavior:'smooth',block:'start'});else toast('Belum ada peserta yang sedang mengerjakan.')}
