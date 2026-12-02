@@ -96,7 +96,15 @@ function camLost(){
 function show(id){['loginView','adminView','studentView','examView'].forEach(x=>$(x).classList.add('hidden'));$(id).classList.remove('hidden')}
 function toast(msg){const t=$('toast');t.textContent=msg;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),3500)}
 const API_URL='https://script.google.com/macros/s/AKfycbwc79e30TT28ngUuIyLBgqoee0s3LCqdu9hP5wD4bY2RQlL96p3IMkmovgYKXBF4w0d/exec';
+/* Fungsi yang boleh dipanggil tanpa token login. Selain ini, panggilan tanpa token dibatalkan di browser
+   (tidak dikirim ke server) agar tidak muncul error "Sesi login tidak ditemukan" di log Apps Script. */
+const TANPA_TOKEN=['apiLogin','apiPublicSettings'];
+function guardToken(fn,args){
+  if(TANPA_TOKEN.indexOf(fn)>=0)return;
+  if(!args[0]){const e=new Error('Sesi berakhir. Silakan login kembali.');e.noToken=true;throw e}
+}
 async function call(fn,...args){
+  guardToken(fn,args);
   let res;
   try{res=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn,args}),redirect:'follow'})}
   catch(e){throw new Error('Tidak dapat terhubung ke server. Periksa koneksi internet.')}
@@ -106,6 +114,7 @@ async function call(fn,...args){
 }
 /* Seperti call(), tetapi koneksi diputus bila server tidak menjawab dalam ms milidetik (untuk data dashboard). */
 async function callTO(ms,fn,...args){
+  guardToken(fn,args);
   const ac=typeof AbortController!=='undefined'?new AbortController():null,tm=setTimeout(()=>{if(ac)ac.abort()},ms);
   const lambat=()=>new Error('Server terlalu lama merespons ('+Math.round(ms/1000)+' dtk).');
   let res;
@@ -228,7 +237,7 @@ window.alert=m=>{try{toast(String(m))}catch(e){}};
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();try{const r=await call('apiLogin',$('username').value,$('password').value,$('loginRole').value);state.token=r.token;state.profile=r.profile;saveSess();if(r.profile.role==='SISWA'){await loadStudent();}else{ $('adminName').textContent=r.profile.nama;$('adminAvatar').textContent=(r.profile.nama||'A').charAt(0).toUpperCase();show('adminView');await adminPage('dashboard');}}catch(err){toast(err.message)}});
 $('adminLogout').onclick=logout;$('studentLogout').onclick=logout;
 $('studentPw').onclick=()=>openModal('Ganti password',`<form id="spwForm" class="form-grid one-col"><div><label>Password lama</label><input type="password" name="lama" required autocomplete="current-password"></div><div><label>Password baru (min. 6 karakter)</label><input type="password" name="baru" required minlength="6" autocomplete="new-password"></div><div><label>Ulangi password baru</label><input type="password" name="baru2" required minlength="6" autocomplete="new-password"></div><div class="form-actions"><button class="btn primary">Simpan password</button></div></form>`);
-async function logout(){try{await call('apiLogout',state.token)}catch(e){}clearSess();camStop();hbStop();state.token=null;state.profile=null;state.exam=null;state.dash=null;state.hasil=null;state.adminData=null;state.list={};SEL.soal.clear();state.edit={};state.importPrev=null;state.importRes=null;state.hasilFilter={jadwalId:'',kelasId:''};state.qImportPrev=null;state.qImportRes=null;state.pkg=null;state.kartu=null;closeModal();clearInterval(state.timer);clearInterval(state.dashTimer);guardStop();show('loginView');$('loginForm').reset()}
+async function logout(){try{await call('apiLogout',state.token)}catch(e){}clearSess();camStop();hbStop();state.token=null;state.profile=null;state.exam=null;state.dash=null;state.hasil=null;state.adminData=null;state.list={};SEL.soal.clear();state.edit={};state.importPrev=null;state.importRes=null;state.hasilFilter={jadwalId:'',kelasId:''};state.qImportPrev=null;state.qImportRes=null;state.pkg=null;state.kartu=null;state.jrCache={};state.jrBusy={};state.jrErr={};state.jrStart={};state.navTicket=(state.navTicket||0)+1;state.dashBusy=0;closeModal();clearInterval(state.timer);clearInterval(state.dashTimer);guardStop();show('loginView');$('loginForm').reset()}
 $('adminNav').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b)adminPage(b.dataset.page)});
 /* ---------- Navigasi HP: menu bawah + panel semua menu ---------- */
 function sheetMenu(open){const m=$('menuSheet');if(!m)return;m.classList.toggle('open',open);document.body.classList.toggle('no-scroll',open);if(open){$('sheetName').textContent=$('adminName').textContent;$('sheetAvatar').textContent=$('adminAvatar').textContent}}
@@ -337,9 +346,10 @@ async function jadwalResults(jid,force,ttl){
   if(B[jid])return B[jid];                       // jangan menumpuk permintaan yang sama ke server
   T[jid]=Date.now();
   const load=async()=>{
-    let rows=[];
+    let rows=[];const tok=state.token;
     for(let i=0;i<40;i++){
-      const r=await callTO(30000,'apiHasilPage',state.token,100,rows.length,{jadwalId:jid,kelasId:''});
+      if(!tok||state.token!==tok)throw new Error('Sesi berakhir. Silakan login kembali.');   // sudah logout: hentikan, jangan kirim ke server
+      const r=await callTO(30000,'apiHasilPage',tok,100,rows.length,{jadwalId:jid,kelasId:''});
       if(!r||!r.rows||!r.rows.length)break;
       rows=rows.concat(r.rows);if(rows.length>=(r.total||0))break;
     }
@@ -621,6 +631,7 @@ async function renderDashboard(tk){
   },1000);
 }
 async function refreshDashboard(force,silent){
+  if(!state.token)return;
   const tk=state.navTicket;
   if(state.dashBusy&&Date.now()-state.dashBusy<60000){if(!silent)toast('Dashboard masih dimuat, mohon tunggu sebentar.');return}   // jangan menumpuk permintaan berat
   if(silent&&document.hidden)return;                                                                                                  // tab tidak terlihat: hemat server
