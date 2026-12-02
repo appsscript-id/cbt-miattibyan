@@ -768,3 +768,7 @@ html[data-theme="violet"] .sd-exam,html[data-theme="violet"] .sd-empty{border-ra
   #examView.no-cam .legend{margin:1em 0 1.2em}
   #examView.no-cam .question-nav .btn.danger{margin-top:auto}
 }
+
+/* ---------- Kartu hasil ujian: tepat di tengah layar (atas-bawah & kiri-kanan) ---------- */
+#studentView .student-content.rs-center{min-height:calc(100vh - 64px);min-height:calc(100dvh - 64px);margin:0 auto;padding:24px 16px;display:flex;align-items:center;justify-content:center}
+#studentView .student-content.rs-center .rs-card{width:100%;margin:0}
