@@ -13,8 +13,18 @@ function clearExamInfo(){try{localStorage.removeItem(SK_EXAM)}catch(e){}}
    wajib : true  = ujian tidak bisa dimulai / dilanjutkan bila kamera tidak aktif
            false = jika kamera gagal, ujian tetap berjalan
    foto  : true  = foto kecil diambil tiap +-intervalDetik detik dan disimpan di Google Drive (butuh Kamera.gs di server) */
-const KAMERA={aktif:true,wajib:true,foto:true,intervalDetik:120};   // foto: kirim foto berkala ke server (dilihat admin)
-const cam={stream:null,err:null};
+const KAMERA={aktif:true,wajib:true,tanpaKameraBoleh:true,foto:true,intervalDetik:120};   // tanpaKameraBoleh: perangkat TANPA kamera (NotFoundError) tetap boleh ujian; izin ditolak/kamera dipakai aplikasi lain tetap diblokir   // foto: kirim foto berkala ke server (dilihat admin)
+const cam={stream:null,err:null,absent:false};
+/** Terapkan MODE_KAMERA dari pengaturan admin: WAJIB | TANPA_KAMERA_BOLEH | TIDAK_WAJIB */
+function applyKameraMode(m){
+  m=String(m||'').toUpperCase();
+  if(m!=='WAJIB'&&m!=='TIDAK_WAJIB')m='TANPA_KAMERA_BOLEH';
+  KAMERA.wajib=m!=='TIDAK_WAJIB';KAMERA.tanpaKameraBoleh=m!=='WAJIB';
+}
+async function refreshKameraMode(){
+  try{const r=await call('apiPublicSettings');if(r&&r.modeKamera){applyKameraMode(r.modeKamera);try{localStorage.setItem('cbt_modekamera',r.modeKamera)}catch(e){}return}}catch(e){}
+  try{const c=localStorage.getItem('cbt_modekamera');if(c)applyKameraMode(c)}catch(e){}
+}
 const camLive=()=>!!(cam.stream&&cam.stream.getVideoTracks().some(t=>t.readyState==='live'));
 async function camStart(){
   if(!KAMERA.aktif)return true;
@@ -69,14 +79,17 @@ function fotoMulai(){
 function fotoStop(){clearTimeout(fotoSt.timer);fotoSt.timer=null}
 /** Dipanggil sebelum ujian dimulai. false = batalkan masuk ujian. */
 async function camPrepare(){
+  cam.absent=false;
   if(!KAMERA.aktif)return true;
   const ok=await camStart();
   if(ok)return true;
+  const n=(cam.err&&cam.err.name)||'';
+  if(KAMERA.tanpaKameraBoleh&&(n==='NotFoundError'||n==='DevicesNotFoundError')){cam.absent=true;toast('Perangkat ini tidak memiliki kamera. Ujian tetap dilanjutkan tanpa pemantauan kamera.');return true}
   if(KAMERA.wajib){toast(camMsg());return false}
   toast('Kamera tidak aktif, ujian tetap dilanjutkan.');return true;
 }
 function camLost(){
-  if(!KAMERA.aktif||!KAMERA.wajib||!state.exam||guard.submitting||$('examView').classList.contains('hidden'))return;
+  if(!KAMERA.aktif||!KAMERA.wajib||cam.absent||!state.exam||guard.submitting||$('examView').classList.contains('hidden'))return;
   guard.camNeed=true;
   showGuard('Kamera terputus','Aktifkan kembali kamera untuk melanjutkan ujian. Waktu ujian tetap berjalan.','Aktifkan kamera');
 }
@@ -1223,6 +1236,7 @@ async function renderSettings(tk){
   <div class="panel form-panel"><h3>Anti-curang saat ujian</h3><div class="form-grid">
     <div><label>Deteksi pindah tab / aplikasi</label>${yn('ANTI_CURANG',v.ANTI_CURANG,['AKTIF','Aktif — dicatat sebagai pelanggaran'],['NONAKTIF','Nonaktif'])}</div>
     <div><label>Wajib layar penuh</label>${yn('WAJIB_LAYAR_PENUH',v.WAJIB_LAYAR_PENUH,['YA','Ya'],['TIDAK','Tidak'])}</div>
+    <div class="wide"><label>Kamera saat ujian</label><select name="MODE_KAMERA">${opt('WAJIB','Wajib — tanpa kamera siswa tidak bisa ujian',v.MODE_KAMERA==='WAJIB')}${opt('TANPA_KAMERA_BOLEH','Wajib, kecuali perangkat memang tidak punya kamera',v.MODE_KAMERA!=='WAJIB'&&v.MODE_KAMERA!=='TIDAK_WAJIB')}${opt('TIDAK_WAJIB','Tidak wajib — kamera dipakai jika ada, tidak memblokir siswa',v.MODE_KAMERA==='TIDAK_WAJIB')}</select><p class="tiny muted field-note">Jika izin kamera ditolak di browser, siswa tetap diblokir pada dua mode "Wajib". Siswa tanpa kamera tidak punya foto pemantauan, jadi perlu diawasi langsung.</p></div>
     <div><label>Batas pelanggaran</label><input name="MAKS_PELANGGARAN" type="number" min="0" max="50" value="${esc(v.MAKS_PELANGGARAN||0)}"><p class="tiny muted field-note">0 = hanya dicatat. Misalnya 3 = ujian otomatis dikumpulkan pada pelanggaran ke-3.</p></div>
   </div><p class="tiny muted">Di iPhone/iPad layar penuh tidak didukung browser, jadi yang aktif hanya deteksi pindah aplikasi.</p></div>
   <div class="form-actions sticky-actions"><button class="btn primary">Simpan pengaturan</button></div></form>
@@ -1304,7 +1318,7 @@ function tokenBox(){return new Promise(res=>{openModal('Token ujian',`<form id="
   </form>`);$('modal').classList.add('modal-token');
   state.confirmRes=v=>{state.confirmRes=null;closeModal();res(v===false?null:v)};
   const f=$('tokForm');f.onsubmit=e=>{e.preventDefault();state.confirmRes(f.elements.tok.value.trim().toUpperCase())};setTimeout(()=>f.elements.tok.focus(),50)})}
-async function startExam(id){const token=await tokenBox();if(token===null)return;if(state.starting)return;state.starting=true;if(!(await camPrepare())){state.starting=false;return}const cd=countdownStart();try{let loaded=false;const req=call('apiStartExam',state.token,id,token||'').then(r=>{loaded=true;return r});const [ex]=await Promise.all([req,cd.done.then(()=>{if(!loaded)cd.wait()})]);state.exam=ex;saveExamInfo(id,token||'');state.questionIndex=0;state.stimShown=null;show('examView');renderQuestion();startTimer();cd.cancel();guardStart()}catch(e){cd.cancel();camStop();state.exam=null;toast(e.message)}finally{state.starting=false}}
+async function startExam(id){const kp=refreshKameraMode();const token=await tokenBox();if(token===null)return;if(state.starting)return;state.starting=true;await kp;if(!(await camPrepare())){state.starting=false;return}const cd=countdownStart();try{let loaded=false;const req=call('apiStartExam',state.token,id,token||'').then(r=>{loaded=true;return r});const [ex]=await Promise.all([req,cd.done.then(()=>{if(!loaded)cd.wait()})]);state.exam=ex;saveExamInfo(id,token||'');state.questionIndex=0;state.stimShown=null;show('examView');renderQuestion();startTimer();cd.cancel();guardStart()}catch(e){cd.cancel();camStop();state.exam=null;toast(e.message)}finally{state.starting=false}}
 /* ---------- Tampilan ujian: ringkasan, zoom teks, kamera, pintasan keyboard ---------- */
 function examSummary(){
   const ex=state.exam;if(!ex)return;
@@ -1467,7 +1481,7 @@ const isMobileDev=()=>/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgen
 function guardStart(){
   const ac=state.exam.antiCurang||{};guard.on=!!ac.aktif;guard.fs=guard.on&&!!ac.layarPenuh&&fsOk()&&!isMobileDev();guard.maks=ac.maks||0;guard.count=state.exam.pelanggaran||0;guard.submitting=false;guard.pause=false;guard.last=0;guard.camNeed=false;fotoMulai();
   plgBadge();
-  if(KAMERA.aktif&&KAMERA.wajib&&!camLive()){guard.camNeed=true;showGuard('Kamera belum aktif','Aktifkan kamera untuk melanjutkan ujian.','Aktifkan kamera')}
+  if(KAMERA.aktif&&KAMERA.wajib&&!cam.absent&&!camLive()){guard.camNeed=true;showGuard('Kamera belum aktif','Aktifkan kamera untuk melanjutkan ujian.','Aktifkan kamera')}
   if(!guard.on)return;
   const aturan=`Jangan berpindah tab, membuka aplikasi lain, atau ${guard.fs?'keluar dari layar penuh':'meninggalkan halaman ini'}. Setiap pelanggaran dicatat${guard.maks?` dan pada pelanggaran ke-${guard.maks} ujian otomatis dikumpulkan`:''}.`;
   if(guard.fs&&!fsEl()&&!guard.camNeed)showGuard('Mode ujian',aturan,'Masuk layar penuh & mulai');
