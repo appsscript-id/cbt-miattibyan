@@ -1181,16 +1181,3 @@ html[data-theme="violet"] .sd-exam,html[data-theme="violet"] .sd-empty{border-ra
 .filters .fsiswa-wrap input{width:100%}
 @media(max-width:900px){.filters.filters3{grid-template-columns:1fr 1fr}.filters.filters3>div:nth-child(3){grid-column:1/-1}}
 @media(max-width:600px){.filters.filters3{grid-template-columns:1fr}}
-
-/* Filter hasil ujian: rapi & sejajar (v1.8.9) */
-.filters.filters3{align-items:end;gap:14px 16px;padding:18px 22px}
-.filters.filters3 select,.filters.filters3 input{height:42px;padding-top:0;padding-bottom:0}
-.filters.filters3 .filter-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;margin-top:2px;padding-top:16px;border-top:1px solid var(--line)}
-.filters.filters3 .fa-group{display:flex;flex-wrap:wrap;gap:8px}
-.filters.filters3 .filter-actions .btn{height:40px;padding:0 16px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;font-size:13px}
-@media(max-width:600px){
-  .filters.filters3 .filter-actions{flex-direction:column;align-items:stretch}
-  .filters.filters3 .fa-group{display:grid;grid-template-columns:1fr 1fr}
-  .filters.filters3 .fa-group .btn{justify-content:center;padding:0 10px}
-  .filters.filters3 .fa-group>.btn:first-child:nth-last-child(odd){grid-column:1/-1}
-}
