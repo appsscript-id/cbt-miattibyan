@@ -760,3 +760,11 @@ html[data-theme="violet"] .sd-exam,html[data-theme="violet"] .sd-empty{border-ra
 @keyframes soonPulse{50%{opacity:.25}}
 .sd-exam.is-soon .btn[disabled]{background:color-mix(in srgb,var(--blue) 8%,#fff);color:var(--blue-dark);opacity:1;cursor:not-allowed}
 @media(prefers-reduced-motion:reduce){.pill.soon i{animation:none}}
+
+/* ---------- Navigasi soal tanpa kamera: kotak nomor tetap rapat, tidak melar ---------- */
+@media(min-width:901px){
+  #examView.no-cam .number-grid{flex:none;grid-auto-rows:auto;align-content:start;gap:.55em}
+  #examView.no-cam .number-btn{aspect-ratio:1;height:auto;max-height:none;align-self:auto}
+  #examView.no-cam .legend{margin:1em 0 1.2em}
+  #examView.no-cam .question-nav .btn.danger{margin-top:auto}
+}
