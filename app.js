@@ -1271,8 +1271,11 @@ async function loadStudent(){
   show('studentView');
   const jam=new Date().getHours(),sapa=jam<11?'Selamat pagi':jam<15?'Selamat siang':jam<18?'Selamat sore':'Selamat malam';
   const tgl=new Date().toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
-  const tersedia=jad.filter(j=>j.status!=='SELESAI').length;
-  const selesaiN=jad.filter(j=>j.status==='SELESAI').length,next=jad.find(j=>j.status!=='SELESAI');
+  const jadA=jad.filter(j=>j.status!=='BELUM_MULAI');   // jadwal yang sudah dibuka (BELUM_MULAI hanya tampil samar)
+  const tersedia=jadA.filter(j=>j.status!=='SELESAI').length;
+  const selesaiN=jadA.filter(j=>j.status==='SELESAI').length,next=jadA.find(j=>j.status!=='SELESAI');
+  clearTimeout(state._soonT);const soonJ=jad.filter(j=>j.status==='BELUM_MULAI'&&j.mulai).sort((x,y)=>x.mulai-y.mulai)[0];
+  if(soonJ){const wait=Math.max(1000,soonJ.mulai-(d.serverNow||Date.now())+800);if(wait<2e9)state._soonT=setTimeout(()=>{if(!$('studentView').classList.contains('hidden')&&$('examView').classList.contains('hidden'))loadStudent().catch(()=>{})},wait)}
   const nil=res.filter(r=>r.nilai!==''&&r.nilai!=null).map(r=>Number(r.nilai)).filter(n=>!isNaN(n));
   const rata=nil.length?Math.round(nil.reduce((a,b)=>a+b,0)/nil.length):null;
   const chips=[p.kelas?'Kelas '+p.kelas:'',p.nisn&&p.nisn!=='-'?'NISN '+p.nisn:'',state.sekolah.namaSekolah||''].filter(Boolean).map(x=>`<span class="sd-chip">${esc(x)}</span>`).join('');
@@ -1280,13 +1283,13 @@ async function loadStudent(){
   const tile=(v,l)=>`<div class="sd-stat"><strong>${v}</strong><span>${l}</span></div>`;
   const band=n=>n>=80?'good':n>=60?'mid':'low';
   const fmt=v=>{if(!v)return '-';const t=new Date(v);return isNaN(t)?String(v):t.toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'})+'<small class="sd-time">'+t.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}).replace('.',':')+'</small>'};
-  const card=j=>{const done=j.status==='SELESAI';return `<article class="sd-exam${done?' is-done':''}">
-    <div class="sd-exam-top"><span class="sd-ico">${done?ic.check:ic.book}</span><span class="pill ${done?'grey':''}">${esc(j.jenis)}</span></div>
+  const card=j=>{const done=j.status==='SELESAI',soon=j.status==='BELUM_MULAI',jam=soon?new Date(j.mulai).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'}).replace('.',':'):'';return `<article class="sd-exam${done?' is-done':''}${soon?' is-soon':''}">
+    <div class="sd-exam-top"><span class="sd-ico">${done?ic.check:ic.book}</span>${soon?`<span class="pill soon"><i></i>Belum dimulai</span>`:`<span class="pill ${done?'grey':''}">${esc(j.jenis)}</span>`}</div>
     <h4>${esc(j.nama)}</h4>
     <p class="sd-sub">${esc(j.paket)}</p>
     <div class="sd-meta"><span>${ic.book}${esc(j.mapel)}</span><span>${ic.clock}${esc(j.durasi)} menit</span></div>
-    <button class="btn ${done?'light':'primary'} full" ${done?'disabled':''} onclick="startExam('${esc(j.id)}')">${done?'Sudah selesai':'Mulai ujian'}</button></article>`};
-  const exams=jad.length?`<div class="sd-exams">${jad.map(card).join('')}</div>`:`<div class="sd-empty"><span class="sd-ico">${ic.clock}</span><b>Belum ada ujian</b><p>Ujian akan muncul di sini setelah dijadwalkan oleh sekolah.</p></div>`;
+    <button class="btn ${done||soon?'light':'primary'} full" ${done||soon?'disabled':''} onclick="startExam('${esc(j.id)}')">${done?'Sudah selesai':soon?'Dimulai pukul '+jam:'Mulai ujian'}</button></article>`};
+  const exams=jad.length?`<div class="sd-exams">${jadA.concat(jad.filter(j=>j.status==='BELUM_MULAI')).map(card).join('')}</div>`:`<div class="sd-empty"><span class="sd-ico">${ic.clock}</span><b>Belum ada ujian</b><p>Ujian akan muncul di sini setelah dijadwalkan oleh sekolah.</p></div>`;
   const rows=res.map(r=>{const n=Number(r.nilai),ok=r.nilai!==''&&r.nilai!=null&&!isNaN(n);return [`<b>${esc(r.mapel)}</b>`,r.benar,r.total,ok?`<span class="sd-score ${band(n)}">${n}</span>`:'-',fmt(r.tanggal),r.pembahasan?`<button class="btn light mini" onclick="reviewExam('${esc(r.sesiId)}')">Lihat</button>`:'<span class="muted">-</span>']});
   $('studentContent').innerHTML=`
   <section class="sd-hero">
@@ -1298,7 +1301,7 @@ async function loadStudent(){
       ${exams}
       <div class="panel sd-history"><div class="sd-head"><h3>Riwayat hasil ujian</h3><p>${res.length?res.length+' ujian telah kamu selesaikan.':'Hasil ujian yang sudah selesai akan tercatat di sini.'}</p></div>${res.length?table(['Mata pelajaran','Benar','Total soal','Nilai','Tanggal','Pembahasan'],rows):''}</div>
     <aside class="sd-side">
-      ${jad.length?`<div class="panel sd-prog"><h3>Progres ujian</h3><div class="sd-prog-num"><strong>${selesaiN}</strong><span>dari ${jad.length} ujian selesai</span></div><div class="sd-bar"><span style="width:${Math.round(selesaiN/jad.length*100)}%"></span></div>${next?`<div class="sd-next"><small>Berikutnya</small><b>${esc(next.nama)}</b></div>`:'<div class="sd-next ok"><b>Semua ujian sudah selesai</b></div>'}</div>`:''}
+      ${jadA.length?`<div class="panel sd-prog"><h3>Progres ujian</h3><div class="sd-prog-num"><strong>${selesaiN}</strong><span>dari ${jadA.length} ujian selesai</span></div><div class="sd-bar"><span style="width:${Math.round(selesaiN/jadA.length*100)}%"></span></div>${next?`<div class="sd-next"><small>Berikutnya</small><b>${esc(next.nama)}</b></div>`:'<div class="sd-next ok"><b>Semua ujian sudah selesai</b></div>'}</div>`:''}
       <div class="panel sd-tips"><h3>Sebelum mulai ujian</h3>
         <ul>
           <li><span class="sd-ico">${ic.key}</span><div><b>Siapkan token</b><small>Token dibacakan pengawas saat ujian dimulai.</small></div></li>
