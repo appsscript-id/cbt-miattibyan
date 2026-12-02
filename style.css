@@ -750,3 +750,13 @@ html[data-theme="violet"] .sd-exam,html[data-theme="violet"] .sd-empty{border-ra
   .sd-tips{grid-column:2;grid-row:3;align-self:stretch}
   .sd-history{align-self:stretch}
 }
+
+/* ---------- Jadwal hari ini yang belum waktunya mulai ---------- */
+.sd-exam.is-soon{border-style:dashed;border-color:color-mix(in srgb,var(--blue) 28%,#fff);background:color-mix(in srgb,var(--blue) 3%,#fff);box-shadow:none}
+.sd-exam.is-soon>:not(.sd-exam-top){opacity:.55}
+.sd-exam.is-soon .sd-exam-top .sd-ico{opacity:.55;filter:grayscale(.3)}
+.pill.soon{display:inline-flex;align-items:center;gap:6px;background:color-mix(in srgb,var(--blue) 10%,#fff);color:var(--blue-dark);border:1px solid color-mix(in srgb,var(--blue) 24%,#fff)}
+.pill.soon i{width:6px;height:6px;border-radius:50%;background:var(--blue);animation:soonPulse 1.6s ease-in-out infinite}
+@keyframes soonPulse{50%{opacity:.25}}
+.sd-exam.is-soon .btn[disabled]{background:color-mix(in srgb,var(--blue) 8%,#fff);color:var(--blue-dark);opacity:1;cursor:not-allowed}
+@media(prefers-reduced-motion:reduce){.pill.soon i{animation:none}}
