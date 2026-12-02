@@ -118,7 +118,7 @@ function img(url,cls){return String(url||'').trim()?`<img class="${cls||'q-img'}
 function pj(s,d){try{const v=JSON.parse(s||'');return v==null?d:v}catch(e){return d}}
 function debounce(fn,ms){let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>fn(...a),ms)}}
 function openModal(title,html){$('modalTitle').textContent=title;$('modalBody').innerHTML=html;$('modal').classList.remove('hidden');document.body.classList.add('no-scroll');$('modalBody').scrollTop=0;math($('modalBody'))}
-function closeModal(){if(state.confirmRes){const f=state.confirmRes;state.confirmRes=null;f(false);return}$('modal').classList.add('hidden');$('modal').classList.remove('modal-token');document.body.classList.remove('no-scroll');$('modalBody').innerHTML='';state.modalData=null}
+function closeModal(){if(state.confirmRes){const f=state.confirmRes;state.confirmRes=null;f(false);return}$('modal').classList.add('hidden');$('modal').classList.remove('modal-token','modal-dlg');document.body.classList.remove('no-scroll');$('modalBody').innerHTML='';state.modalData=null}
 $('modalClose').onclick=closeModal;$('modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal()});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('modal').classList.contains('hidden'))closeModal()});
 
@@ -175,9 +175,11 @@ async function loadBranding(){
 loadBranding();
 
 /* ---------- Konfirmasi dalam halaman (tidak memakai confirm() agar layar penuh tidak keluar) ---------- */
+const DLG_ICO={ask:'<circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.2.9-1.2 1.8M12 16.6h.01"/>',warn:'<path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17.3h.01"/>',info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/>'};
+function dlgHtml(kind,title,html,actions){return `<div class="dlg ${kind==='warn'?'is-danger':''}"><div class="dlg-ico"><svg viewBox="0 0 24 24" aria-hidden="true">${DLG_ICO[kind]||DLG_ICO.ask}</svg></div><h3 class="dlg-title">${esc(title)}</h3><div class="dlg-body">${html}</div><div class="dlg-actions">${actions}</div></div>`}
 function confirmBox(title,html,okText='Ya, lanjutkan',danger){
   return new Promise(res=>{
-    openModal(title,`<div class="confirm-body">${html}</div><div class="form-actions confirm-actions"><button type="button" class="btn light" data-cf="0">Batal</button><button type="button" class="btn ${danger?'danger-solid':'primary'}" data-cf="1">${esc(okText)}</button></div>`);
+    openModal(title,dlgHtml(danger?'warn':'ask',title,html,`<button type="button" class="btn light" data-cf="0">Batal</button><button type="button" class="btn ${danger?'danger-solid':'primary'}" data-cf="1">${esc(okText)}</button>`));$('modal').classList.add('modal-dlg');
     state.confirmRes=v=>{state.confirmRes=null;closeModal();res(v)};
   });
 }
@@ -192,13 +194,13 @@ applyTheme(getTheme());
 /* ---------- Dialog dalam halaman: pengganti alert() & prompt() bawaan browser ---------- */
 function alertBox(title,html,okText='OK'){
   return new Promise(res=>{
-    openModal(title,`<div class="confirm-body">${html}</div><div class="form-actions confirm-actions"><button type="button" class="btn primary" data-cf="1">${esc(okText)}</button></div>`);
+    openModal(title,dlgHtml('info',title,html,`<button type="button" class="btn primary" data-cf="1">${esc(okText)}</button>`));$('modal').classList.add('modal-dlg');
     state.confirmRes=()=>{state.confirmRes=null;closeModal();res()};
   });
 }
 function promptBox(title,html,placeholder='',okText='OK'){
   return new Promise(res=>{
-    openModal(title,`<form id="pbForm" class="confirm-body"><div>${html}</div><input id="pbInput" type="text" autocomplete="off" placeholder="${esc(placeholder)}" style="width:100%;margin-top:10px"><div class="form-actions confirm-actions" style="margin-top:14px"><button type="button" class="btn light" data-cf="0">Batal</button><button type="submit" class="btn primary">${esc(okText)}</button></div></form>`);
+    openModal(title,`<form id="pbForm">${dlgHtml('ask',title,`<div>${html}</div><input id="pbInput" class="dlg-input" type="text" autocomplete="off" placeholder="${esc(placeholder)}">`,`<button type="button" class="btn light" data-cf="0">Batal</button><button type="submit" class="btn primary">${esc(okText)}</button>`)}</form>`);$('modal').classList.add('modal-dlg');
     state.confirmRes=()=>{state.confirmRes=null;closeModal();res(null)};
     const f=$('pbForm'),i=$('pbInput');
     f.addEventListener('submit',e=>{e.preventDefault();const v=i.value;state.confirmRes=null;closeModal();res(v)});
