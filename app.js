@@ -237,7 +237,7 @@ window.alert=m=>{try{toast(String(m))}catch(e){}};
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();try{const r=await call('apiLogin',$('username').value,$('password').value,$('loginRole').value);state.token=r.token;state.profile=r.profile;saveSess();if(r.profile.role==='SISWA'){await loadStudent();}else{ $('adminName').textContent=r.profile.nama;$('adminAvatar').textContent=(r.profile.nama||'A').charAt(0).toUpperCase();show('adminView');await adminPage('dashboard');}}catch(err){toast(err.message)}});
 $('adminLogout').onclick=logout;$('studentLogout').onclick=logout;
 $('studentPw').onclick=()=>openModal('Ganti password',`<form id="spwForm" class="form-grid one-col"><div><label>Password lama</label><input type="password" name="lama" required autocomplete="current-password"></div><div><label>Password baru (min. 6 karakter)</label><input type="password" name="baru" required minlength="6" autocomplete="new-password"></div><div><label>Ulangi password baru</label><input type="password" name="baru2" required minlength="6" autocomplete="new-password"></div><div class="form-actions"><button class="btn primary">Simpan password</button></div></form>`);
-async function logout(){try{await call('apiLogout',state.token)}catch(e){}clearSess();camStop();hbStop();state.token=null;state.profile=null;state.exam=null;state.dash=null;state.hasil=null;state.adminData=null;state.list={};SEL.soal.clear();state.edit={};state.importPrev=null;state.importRes=null;state.hasilFilter={jadwalId:'',kelasId:''};state.qImportPrev=null;state.qImportRes=null;state.pkg=null;state.kartu=null;state.jrCache={};state.jrBusy={};state.jrErr={};state.jrStart={};state.navTicket=(state.navTicket||0)+1;state.dashBusy=0;closeModal();clearInterval(state.timer);clearInterval(state.dashTimer);guardStop();show('loginView');$('loginForm').reset()}
+async function logout(){try{await call('apiLogout',state.token)}catch(e){}clearSess();camStop();hbStop();state.token=null;state.profile=null;state.exam=null;state.dash=null;state.hasil=null;state.adminData=null;state.list={};SEL.soal.clear();state.edit={};state.importPrev=null;state.importRes=null;state.hasilFilter={jadwalId:'',kelasId:''};state.qImportPrev=null;state.qImportRes=null;state.pkg=null;state.kartu=null;state.lastActive=null;state.jrCache={};state.jrBusy={};state.jrErr={};state.jrStart={};state.navTicket=(state.navTicket||0)+1;state.dashBusy=0;closeModal();clearInterval(state.timer);clearInterval(state.dashTimer);guardStop();show('loginView');$('loginForm').reset()}
 $('adminNav').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b)adminPage(b.dataset.page)});
 /* ---------- Navigasi HP: menu bawah + panel semua menu ---------- */
 function sheetMenu(open){const m=$('menuSheet');if(!m)return;m.classList.toggle('open',open);document.body.classList.toggle('no-scroll',open);if(open){$('sheetName').textContent=$('adminName').textContent;$('sheetAvatar').textContent=$('adminAvatar').textContent}}
@@ -407,7 +407,19 @@ function liveCardHtml(d,x,off){
 function paintLiveCards(d){
   const box=$('dashLiveCards');if(!box)return;
   const off=dOff(d);
-  box.innerHTML=activeJadwal(d).slice(0,3).map(x=>{try{return liveCardHtml(d,x,off)}catch(e){console.error('liveCardHtml',e);return ''}}).join('');
+  let act=activeJadwal(d);
+  /* Kartu tidak boleh hilang selama jadwal masih berjalan: pakai daftar terakhir bila data baru sempat kosong. */
+  if(act.length)state.lastActive=act.map(x=>({...x}));
+  else if(state.lastActive&&state.lastActive.length){
+    const nowS=Date.now()+off;
+    act=state.lastActive.filter(x=>new Date(x.selesai).getTime()>nowS);
+    if(!act.length)state.lastActive=null;
+  }
+  box.innerHTML=act.slice(0,3).map(x=>{
+    try{return liveCardHtml(d,x,off)}
+    catch(e){console.error('liveCardHtml',e);
+      return `<div class="panel live-card"><div class="lc-main"><span class="lc-badge"><i></i>UJIAN SEDANG BERLANGSUNG</span><h3>${esc(x.nama)}</h3><p class="muted tiny">Detail kartu gagal dimuat.</p><div class="lc-actions"><button type="button" class="btn light small-btn" onclick="refreshDashboard(true)">↻ Muat ulang</button></div></div></div>`}
+  }).join('');
 }
 function monitorNow(){const el=$('dashLive');if(el)el.scrollIntoView({behavior:'smooth',block:'start'});else toast('Belum ada peserta yang sedang mengerjakan.')}
 function detailUjian(id){state.hasilFilter={jadwalId:id,kelasId:''};adminPage('results')}
@@ -620,7 +632,7 @@ function paintDashboard(d){
 }
 async function renderDashboard(tk){
   if(state.dash)paintDashboard(state.dash);
-  const d=await callTO(45000,'apiAdminDashboard',state.token);state.dash=d;if(tk!==state.navTicket)return;paintDashboard(d);
+  const d=await callTO(45000,'apiAdminDashboard',state.token);dOff(d);state.dash=d;if(tk!==state.navTicket)return;paintDashboard(d);
   clearInterval(state.dashTimer);
   state.dashTimer=setInterval(()=>{if(tk!==state.navTicket||$('adminView').classList.contains('hidden')){clearInterval(state.dashTimer);return}
     document.querySelectorAll('[data-until]').forEach(el=>el.innerHTML=sisaText(Number(el.dataset.until)-Date.now()));
@@ -636,7 +648,7 @@ async function refreshDashboard(force,silent){
   if(state.dashBusy&&Date.now()-state.dashBusy<60000){if(!silent)toast('Dashboard masih dimuat, mohon tunggu sebentar.');return}   // jangan menumpuk permintaan berat
   if(silent&&document.hidden)return;                                                                                                  // tab tidak terlihat: hemat server
   state.dashBusy=Date.now();
-  try{const d=await callTO(45000,'apiAdminDashboard',state.token,!!force);state.dash=d;if(tk===state.navTicket&&!$('adminContent').querySelector('form'))paintDashboard(d);if(!silent)toast('Dashboard diperbarui')}
+  try{const d=await callTO(45000,'apiAdminDashboard',state.token,!!force);dOff(d);state.dash=d;if(tk===state.navTicket&&!$('adminContent').querySelector('form'))paintDashboard(d);if(!silent)toast('Dashboard diperbarui')}
   catch(e){if(!silent)toast(e.message)}
   finally{state.dashBusy=0}
 }
