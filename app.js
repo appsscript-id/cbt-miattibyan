@@ -104,6 +104,20 @@ async function call(fn,...args){
   if(!out.ok)throw new Error(out.error||'Terjadi kesalahan pada server.');
   return out.data;
 }
+/* Seperti call(), tetapi koneksi diputus bila server tidak menjawab dalam ms milidetik (untuk data dashboard). */
+async function callTO(ms,fn,...args){
+  const ac=typeof AbortController!=='undefined'?new AbortController():null,tm=setTimeout(()=>{if(ac)ac.abort()},ms);
+  const lambat=()=>new Error('Server terlalu lama merespons ('+Math.round(ms/1000)+' dtk).');
+  let res;
+  try{res=await fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn,args}),redirect:'follow',signal:ac?ac.signal:undefined})}
+  catch(e){clearTimeout(tm);throw (e&&e.name==='AbortError')?lambat():new Error('Tidak dapat terhubung ke server. Periksa koneksi internet.')}
+  let out;
+  try{out=await res.json()}
+  catch(e){clearTimeout(tm);throw (e&&e.name==='AbortError')?lambat():new Error('Respon server tidak valid. Pastikan web app sudah di-deploy dengan akses Anyone.')}
+  clearTimeout(tm);
+  if(!out.ok)throw new Error(out.error||'Terjadi kesalahan pada server.');
+  return out.data;
+}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function dateText(v){if(!v)return '-';const d=new Date(v);return isNaN(d)?String(v):d.toLocaleString('id-ID')}
 function toLocalInput(v){const d=new Date(v);if(isNaN(d))return '';const p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`}
@@ -319,28 +333,29 @@ function activeStudents(){return((state.adminData||{}).siswa||[]).filter(s=>s.St
 async function jadwalResults(jid,force,ttl){
   const C=state.jrCache=state.jrCache||{},c=C[jid];
   if(c&&!force&&Date.now()-c.t<(ttl||25000))return c.rows;
-  const B=state.jrBusy=state.jrBusy||{},E=state.jrErr=state.jrErr||{};
+  const B=state.jrBusy=state.jrBusy||{},E=state.jrErr=state.jrErr||{},T=state.jrStart=state.jrStart||{};
   if(B[jid])return B[jid];                       // jangan menumpuk permintaan yang sama ke server
+  T[jid]=Date.now();
   const load=async()=>{
     let rows=[];
     for(let i=0;i<40;i++){
-      const r=await call('apiHasilPage',state.token,100,rows.length,{jadwalId:jid,kelasId:''});
+      const r=await callTO(30000,'apiHasilPage',state.token,100,rows.length,{jadwalId:jid,kelasId:''});
       if(!r||!r.rows||!r.rows.length)break;
       rows=rows.concat(r.rows);if(rows.length>=(r.total||0))break;
     }
     C[jid]={t:Date.now(),rows};return rows;
   };
-  const batas=new Promise((_,rej)=>setTimeout(()=>rej(new Error('Server terlalu lama merespons.')),45000));
+  const batas=new Promise((_,rej)=>setTimeout(()=>rej(new Error('Server terlalu lama merespons.')),90000));
   const p=Promise.race([load(),batas])
     .then(rows=>{E[jid]='';return rows})
     .catch(e=>{E[jid]=(e&&e.message)||'Data tidak dapat dimuat.';throw e})
-    .finally(()=>{delete B[jid]});
+    .finally(()=>{delete B[jid];delete T[jid]});
   B[jid]=p;return p;
 }
 /* Teks status pemuatan data per jadwal: pesan galat + tombol coba lagi, atau "Memuat data..." */
 function jrWait(j){
   const err=j&&(state.jrErr||{})[j.JadwalID];
-  return err?`<div class="empty">Data belum dapat dimuat: ${esc(err)}<div style="margin-top:10px"><button type="button" class="btn light small-btn" onclick="retryDash()">↻ Coba lagi</button></div></div>`:'<div class="empty">Memuat data...</div>';
+  return err?`<div class="empty">Data belum dapat dimuat: ${esc(err)}<div style="margin-top:10px"><button type="button" class="btn light small-btn" onclick="retryDash()">↻ Coba lagi</button></div></div>`:`<div class="empty">Memuat data... <span class="tiny" data-jr-since="${(state.jrStart||{})[j&&j.JadwalID]||Date.now()}"></span></div>`;
 }
 function retryDash(){
   const d=state.dash;if(!d)return;state.jrErr={};
@@ -468,9 +483,13 @@ function paintQuick(d){
     box.innerHTML=dashCardFail('dashQuick','Aksi cepat','bolt',DASH_IC.bolt,'refreshDashboard(true)');
   }
 }
+function noJadwalCard(title){
+  const memuat=((state.adminData||{}).jadwal)===undefined;
+  return `<div class="panel table-panel dash-block"><div class="list-head"><h3>${title}</h3></div><div class="empty">${memuat?'Memuat daftar jadwal...':'Belum ada jadwal ujian.'}</div></div>`;
+}
 function paintSkor(d){
   const box=$('dashSkor');if(!box)return;d=d||state.dash||{};
-  const {j}=dashSelJadwal(d);if(!j){box.innerHTML='';return}
+  const {j}=dashSelJadwal(d);if(!j){box.innerHTML=noJadwalCard('🏆 Papan skor tertinggi');return}
   const cache=(state.jrCache||{})[j.JadwalID],medal=['🥇','🥈','🥉'];
   let body;
   if(!cache)body=jrWait(j);
@@ -485,7 +504,7 @@ function paintSkor(d){
 function paintBelum(d){
   const box=$('dashBelum');if(!box)return;
   d=d||state.dash||{};const ad=state.adminData||{},now=Date.now();
-  const {J,j}=dashSelJadwal(d);if(!j){box.innerHTML='';return}
+  const {J,j}=dashSelJadwal(d);if(!j){box.innerHTML=noJadwalCard('Siswa belum selesai &amp; susulan');return}
   const ended=new Date(j.TanggalSelesai)<now,ongoing=new Date(j.TanggalMulai)<=now&&!ended;
   const cache=(state.jrCache||{})[j.JadwalID];
   const opts=J.map(r=>opt(r.JadwalID,r.NamaJadwal,r.JadwalID===j.JadwalID)).join('');
@@ -508,7 +527,7 @@ function paintBelum(d){
 }
 async function enrichDashboard(d){
   const tk=state.navTicket;d=d||state.dash;if(!d)return;
-  const ids={};activeJadwal(d).forEach(x=>{const j=findJadwal(x);if(j)ids[j.JadwalID]=25000});
+  const ids={};activeJadwal(d).forEach(x=>{const j=findJadwal(x);if(j)ids[j.JadwalID]=50000});
   if(state.dashJadwal&&!(state.dashJadwal in ids))ids[state.dashJadwal]=ids[state.dashJadwal]||120000;
   await Promise.all(Object.keys(ids).map(id=>jadwalResults(id,false,ids[id]).catch(e=>console.error('jadwalResults',id,e))));
   if(tk!==state.navTicket||!$('dashLiveCards'))return;
@@ -591,16 +610,25 @@ function paintDashboard(d){
 }
 async function renderDashboard(tk){
   if(state.dash)paintDashboard(state.dash);
-  const d=await call('apiAdminDashboard',state.token);state.dash=d;if(tk!==state.navTicket)return;paintDashboard(d);
+  const d=await callTO(45000,'apiAdminDashboard',state.token);state.dash=d;if(tk!==state.navTicket)return;paintDashboard(d);
   clearInterval(state.dashTimer);
   state.dashTimer=setInterval(()=>{if(tk!==state.navTicket||$('adminView').classList.contains('hidden')){clearInterval(state.dashTimer);return}
     document.querySelectorAll('[data-until]').forEach(el=>el.innerHTML=sisaText(Number(el.dataset.until)-Date.now()));
     document.querySelectorAll('[data-until-hms]').forEach(el=>el.textContent=hms(Number(el.dataset.untilHms)-Date.now()));
+    document.querySelectorAll('[data-jr-since]').forEach(el=>{const n=Math.max(0,Math.floor((Date.now()-Number(el.dataset.jrSince))/1000));el.textContent='('+n+' dtk'+(n>=15?', server sedang lambat, mohon tunggu':'')+')'});
     const ck=$('dhTime');if(ck){const c=clockNow();ck.textContent=c.t;const cd=$('dhDate');if(cd)cd.textContent=c.d}
     if((state.dashTick=(state.dashTick||0)+1)%30===0)refreshDashboard(!!(state.dash&&state.dash.live&&state.dash.live.length),true);
   },1000);
 }
-async function refreshDashboard(force,silent){const tk=state.navTicket;try{const d=await call('apiAdminDashboard',state.token,!!force);state.dash=d;if(tk===state.navTicket&&!$('adminContent').querySelector('form'))paintDashboard(d);if(!silent)toast('Dashboard diperbarui')}catch(e){if(!silent)toast(e.message)}}
+async function refreshDashboard(force,silent){
+  const tk=state.navTicket;
+  if(state.dashBusy&&Date.now()-state.dashBusy<60000){if(!silent)toast('Dashboard masih dimuat, mohon tunggu sebentar.');return}   // jangan menumpuk permintaan berat
+  if(silent&&document.hidden)return;                                                                                                  // tab tidak terlihat: hemat server
+  state.dashBusy=Date.now();
+  try{const d=await callTO(45000,'apiAdminDashboard',state.token,!!force);state.dash=d;if(tk===state.navTicket&&!$('adminContent').querySelector('form'))paintDashboard(d);if(!silent)toast('Dashboard diperbarui')}
+  catch(e){if(!silent)toast(e.message)}
+  finally{state.dashBusy=0}
+}
 function table(headers,rows){if(!rows.length)return '<div class="empty">Belum ada data.</div>';return `<div class="table-wrap"><table class="data-table"><thead><tr>${headers.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(x=>`<td>${x??'-'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`}
 function pageHead(title,desc,button=''){return `<div class="page-head"><div><h3>${title}</h3><p>${desc}</p></div>${button}</div>`}
 
