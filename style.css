@@ -961,3 +961,12 @@ html[data-theme="violet"] .sd-exam,html[data-theme="violet"] .sd-empty{border-ra
 .dc-tile.t-amber{color:#b7791f}.dc-tile.t-amber i{background:#fff2d6}
 .dc-tile.t-rose{color:#d03a56}.dc-tile.t-rose i{background:#fde7ea}
 @media(max-width:560px){.dc-tiles{grid-template-columns:1fr}.panel.dash-card{padding:18px}}
+
+/* ===== Dashboard admin: jadwal hari ini yang belum mulai (samar) ===== */
+.live-card.is-soon{border-left-color:#aab3c5;border-style:dashed;background:color-mix(in srgb,var(--blue) 3%,#fff);box-shadow:none}
+.live-card.is-soon .lc-main>*:not(.lc-badge),.live-card.is-soon .lc-time>span{opacity:.6}
+.lc-badge.soon{background:color-mix(in srgb,var(--blue) 10%,#fff);color:var(--blue-dark);border:1px solid color-mix(in srgb,var(--blue) 24%,#fff)}
+.lc-badge.soon i{background:var(--blue)}
+.lc-time.soon b{color:var(--blue);opacity:.75}
+.soon-note{margin:0 0 4px;font-size:12px;color:var(--muted)}
+.live-card.is-soon .lc-actions{opacity:1}
