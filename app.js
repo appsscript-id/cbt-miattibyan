@@ -362,7 +362,7 @@ function dashSelJadwal(d){
   state.dashJadwal=j.JadwalID;
   return{J,j};
 }
-function selectDashJadwal(id,d){state.dashJadwal=id;paintSkor(d);paintBelum(d);paintQuick(d);enrichDashboard(d)}
+function selectDashJadwal(id,d){state.dashJadwal=id;[paintSkor,paintBelum,paintQuick].forEach(fn=>{try{fn(d)}catch(e){console.error(fn.name,e)}});enrichDashboard(d)}
 function durText(t){t=Number(t)||0;return t?Math.floor(t/60)+' mnt '+pad2(t%60)+' dtk':'-'}
 
 /* Daftar siswa yang perlu perhatian pengawas. sev: 3 = mendesak, 2 = waspada, 1 = ringan */
@@ -380,21 +380,58 @@ function attnItems(d){
   });
   return items.sort((a,b)=>b.sev-a.sev||(Number(b.x.pelanggaran)||0)-(Number(a.x.pelanggaran)||0)||String(a.x.nama).localeCompare(String(b.x.nama)));
 }
+const DASH_IC={
+  alert:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4 2.8 19.5h18.4z"/><path d="M12 10v4.5M12 17.2v.1"/></svg>',
+  bolt:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3 5 13.5h6L10 21l8-10.5h-6z"/></svg>',
+  check:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.8 2.8L16 9.5"/></svg>',
+  clock:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+  monitor:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="11.5" rx="2"/><path d="M8 20h8M12 16v4M7.5 11.5l2.5-2.5 2 2 3.5-3.5"/></svg>',
+  chart:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16"/><rect x="6" y="11" width="3" height="7" rx="1"/><rect x="10.5" y="5" width="3" height="13" rx="1"/><rect x="15" y="13" width="3" height="5" rx="1"/></svg>',
+  print:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 9V4h10v5"/><path d="M7 17H5a1 1 0 0 1-1-1v-5a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v5a1 1 0 0 1-1 1h-2"/><rect x="7" y="14" width="10" height="6" rx="1"/></svg>',
+  download:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14"/></svg>',
+  card:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M6 16c.6-1.4 1.7-2 3-2s2.4.6 3 2M14 10h4M14 13.5h4"/></svg>',
+  chev:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>'
+};
+/* Kartu dashboard dibuat tahan-galat: jika ada data aneh, kartu tetap tampil (tidak hilang). */
+function dashCardFail(id,title,icoCls,ico,fn){
+  return `<div class="panel dash-card"><div class="dc-head"><span class="dc-ico ${icoCls}">${ico}</span><div class="dc-title"><h3>${title}</h3><p>Gagal memuat kartu ini</p></div></div><div class="dc-empty"><small>Coba muat ulang dashboard.</small><button type="button" class="btn light small-btn" onclick="${fn}">↻ Muat ulang</button></div></div>`;
+}
 function paintAttn(d){
   const box=$('dashAttn');if(!box)return;d=d||state.dash||{};
-  const items=attnItems(d),running=(d.jadwalAktif||[]).length>0||(d.live||[]).length>0;
-  const body=items.length?`<ul class="at-list">${items.slice(0,8).map(it=>`<li class="at-${it.sev>=3?'hi':it.sev===2?'mid':'lo'}"><div class="at-who"><b>${esc(it.x.nama)}</b><small>${esc(it.x.kelas)} · ${esc(it.x.jadwal)}</small></div><div class="at-why">${it.why.map(w=>`<span class="pill ${w.cls}">${esc(w.t)}</span>`).join('')}</div></li>`).join('')}</ul>${items.length>8?`<p class="tiny muted" style="margin:8px 0 0">dan ${items.length-8} siswa lainnya — lihat tabel "Sedang ujian".</p>`:''}`
-    :`<div class="at-ok">✓ Tidak ada masalah yang perlu ditangani<small>${running?'Semua peserta berjalan normal':'Tidak ada ujian yang sedang berlangsung'}</small></div>`;
-  box.innerHTML=`<div class="panel table-panel"><div class="list-head"><h3>⚠ Perlu perhatian</h3>${items.length?`<span class="pill off" style="margin-left:0">${items.length} siswa</span>`:''}</div>${body}</div>`;
+  try{
+    const items=attnItems(d),running=(d.jadwalAktif||[]).length>0||(d.live||[]).length>0;
+    const sub=items.length?items.length+' peserta perlu dipantau':running?'Semua peserta berjalan normal':'Menunggu ujian dimulai';
+    const head=`<div class="dc-head"><span class="dc-ico warn">${DASH_IC.alert}</span><div class="dc-title"><h3>Perlu perhatian</h3><p>${sub}</p></div>${items.length?`<span class="pill off dc-count">${items.length} siswa</span>`:''}</div>`;
+    const li=it=>{const c=it.sev>=3?'hi':it.sev===2?'mid':'lo',nm=String(it.x.nama||'?').trim();
+      return `<li class="at-${c}"><span class="dc-av">${esc(nm.charAt(0).toUpperCase()||'?')}</span><div class="at-who"><b>${esc(nm)}</b><small>${esc(it.x.kelas||'-')} · ${esc(it.x.jadwal||'-')}</small></div><div class="at-why">${it.why.map(w=>`<span class="pill ${w.cls}">${esc(w.t)}</span>`).join('')}</div></li>`};
+    const body=items.length
+      ?`<ul class="dc-list">${items.slice(0,8).map(li).join('')}</ul>${items.length>8?`<p class="tiny muted dc-more">dan ${items.length-8} siswa lainnya, lihat tabel &quot;Sedang ujian&quot;.</p>`:''}`
+      :running
+        ?`<div class="dc-empty ok"><i>${DASH_IC.check}</i><b>Tidak ada masalah yang perlu ditangani</b><small>Peserta yang offline, idle, atau melanggar aturan akan muncul di sini.</small></div>`
+        :`<div class="dc-empty"><i>${DASH_IC.clock}</i><b>Belum ada ujian berlangsung</b><small>Peserta yang perlu dipantau akan muncul di sini saat ujian dimulai.</small></div>`;
+    box.innerHTML=`<div class="panel dash-card dc-attn">${head}<div class="dc-body">${body}</div></div>`;
+  }catch(e){
+    console.error('paintAttn',e);
+    box.innerHTML=dashCardFail('dashAttn','Perlu perhatian','warn',DASH_IC.alert,'refreshDashboard(true)');
+  }
 }
 function quickAnalisis(){const id=state.dashJadwal;if(!id){toast('Belum ada jadwal ujian.');return}state.hasilFilter={jadwalId:id,kelasId:''};analisisSoal()}
 function quickExport(){const id=state.dashJadwal;if(!id){toast('Belum ada jadwal ujian.');return}state.hasilFilter={jadwalId:id,kelasId:''};exportHasil()}
 function quickBA(){const id=state.dashJadwal;if(!id){toast('Belum ada jadwal ujian.');return}beritaAcara(id)}
 function paintQuick(d){
   const box=$('dashQuick');if(!box)return;
-  const {j}=dashSelJadwal(d);
-  const Q=[['#e8f0ff','📡','Monitoring ujian','Pantau peserta secara langsung','monitorNow()'],['#f3e8ff','📊','Analisis soal','Statistik &amp; evaluasi butir soal','quickAnalisis()'],['#e8f7f1','🖨','Cetak berita acara','Rekapitulasi pelaksanaan ujian','quickBA()'],['#fff5df','⬇','Ekspor hasil (Excel)','Unduh nilai seluruh peserta','quickExport()'],['#fdecee','🪪','Kartu peserta','Cetak kartu login siswa',"adminPage('cards')"]];
-  box.innerHTML=`<div class="panel table-panel"><div class="list-head"><h3>⚡ Quick actions</h3></div>${j?`<p class="tiny muted chart-sub">Jadwal dipilih: <b>${esc(j.NamaJadwal)}</b></p>`:''}<div class="qa-list">${Q.map(q=>`<button type="button" class="qa" onclick="${q[4]}"><i style="background:${q[0]}">${q[1]}</i><span><b>${q[2]}</b><small>${q[3]}</small></span><span class="chev">›</span></button>`).join('')}</div></div>`;
+  try{
+    const {j}=dashSelJadwal(d||state.dash||{});
+    const Q=[['blue',DASH_IC.monitor,'Monitoring ujian','Pantau peserta secara langsung','monitorNow()'],
+      ['violet',DASH_IC.chart,'Analisis soal','Statistik dan evaluasi butir soal','quickAnalisis()'],
+      ['green',DASH_IC.print,'Cetak berita acara','Rekapitulasi pelaksanaan ujian','quickBA()'],
+      ['amber',DASH_IC.download,'Ekspor hasil (Excel)','Unduh nilai seluruh peserta','quickExport()'],
+      ['rose',DASH_IC.card,'Kartu peserta','Cetak kartu login siswa',"adminPage('cards')"]];
+    box.innerHTML=`<div class="panel dash-card dc-quick"><div class="dc-head"><span class="dc-ico bolt">${DASH_IC.bolt}</span><div class="dc-title"><h3>Aksi cepat</h3><p>Pintasan untuk tugas yang sering dipakai</p></div></div>${j?`<div class="dc-chip" title="${esc(j.NamaJadwal)}"><span>Jadwal dipilih</span><b>${esc(j.NamaJadwal)}</b></div>`:''}<div class="dc-tiles">${Q.map(q=>`<button type="button" class="dc-tile t-${q[0]}" onclick="${q[4]}"><i>${q[1]}</i><span><b>${q[2]}</b><small>${q[3]}</small></span><em>${DASH_IC.chev}</em></button>`).join('')}</div></div>`;
+  }catch(e){
+    console.error('paintQuick',e);
+    box.innerHTML=dashCardFail('dashQuick','Aksi cepat','bolt',DASH_IC.bolt,'refreshDashboard(true)');
+  }
 }
 function paintSkor(d){
   const box=$('dashSkor');if(!box)return;d=d||state.dash||{};
@@ -440,7 +477,7 @@ async function enrichDashboard(d){
   if(state.dashJadwal&&!(state.dashJadwal in ids))ids[state.dashJadwal]=ids[state.dashJadwal]||120000;
   try{await Promise.all(Object.keys(ids).map(id=>jadwalResults(id,false,ids[id])))}catch(e){return}
   if(tk!==state.navTicket||!$('dashLiveCards'))return;
-  paintLiveCards(d);paintBelum(d);paintSkor(d);
+  [paintLiveCards,paintBelum,paintSkor,paintAttn].forEach(fn=>{try{fn(d)}catch(e){console.error(fn.name,e)}});
 }
 async function ensureAdminKeys(keys){
   const ad=state.adminData=state.adminData||{},need=keys.filter(k=>!(k in ad));
@@ -513,7 +550,9 @@ function paintDashboard(d){
     <div class="panel table-panel"><h3>Rata-rata per mata pelajaran</h3><p class="tiny muted chart-sub">Rata-rata keseluruhan ${d.rata}</p><div class="mapel-tiles">${(d.perMapel||[]).map(x=>`<div class="mapel-tile"><span class="muted tiny">${esc(x.label)}</span><strong>${x.rata}</strong><span class="muted tiny">${x.n} hasil</span></div>`).join('')||'<div class="empty">Belum ada data.</div>'}</div></div>
   </div>`:'<div class="panel empty dash-block">Grafik akan muncul setelah ada siswa yang menyelesaikan ujian.</div>';
   $('adminContent').innerHTML=`${helloHtml(d)}<div id="dashLiveCards"></div><div class="dash-2col"><div id="dashAttn"></div><div id="dashQuick"></div></div><div class="page-head"><div><h3>Ringkasan aktivitas</h3><p>Pantau data peserta dan pelaksanaan ujian sekolah.</p></div><button class="btn light small-btn" onclick="refreshDashboard(true)">↻ Muat ulang</button></div><div class="stats">${[['Total Siswa',d.siswa,'♙'],['Bank Soal',d.soal,'✎'],['Paket Ujian',d.paket,'▣'],['Sesi Berlangsung',d.sesiAktif,'◷']].map(x=>`<div class="panel stat"><span class="stat-icon">${x[2]}</span><span>${x[0]}</span><strong>${x[1]}</strong></div>`).join('')}</div>${jad}${live}<div class="dash-2col sk"><div id="dashSkor"></div><div id="dashBelum"></div></div>${charts}<div class="panel table-panel dash-block"><h3>Hasil ujian terbaru</h3>${table(['Nama Siswa','Mata Pelajaran','Nilai','Waktu'],d.hasilTerbaru.map(x=>[esc(x.nama),esc(x.mapel),x.nilai,dateText(x.tanggal)]))}</div>`;
-  paintLiveCards(d);paintAttn(d);paintQuick(d);paintSkor(d);paintBelum(d);enrichDashboard(d);
+  /* Satu kartu error tidak boleh menggagalkan kartu lain (penyebab kartu kadang tidak muncul). */
+  [paintAttn,paintQuick,paintLiveCards,paintSkor,paintBelum].forEach(fn=>{try{fn(d)}catch(e){console.error(fn.name,e)}});
+  try{enrichDashboard(d)}catch(e){console.error('enrichDashboard',e)}
 }
 async function renderDashboard(tk){
   if(state.dash)paintDashboard(state.dash);
