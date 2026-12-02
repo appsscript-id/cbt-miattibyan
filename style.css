@@ -665,14 +665,11 @@ html[data-theme="violet"] .sd-exam,html[data-theme="violet"] .sd-empty{border-ra
 
 /* ---------- Kartu hasil ujian ---------- */
 .rs-card{max-width:520px;margin:28px auto;padding:34px 28px 28px;text-align:center;border-radius:24px;position:relative;overflow:hidden;--tone:var(--blue);--tone-soft:color-mix(in srgb,var(--blue) 10%,#fff)}
-.rs-card::before{content:"";position:absolute;inset:0 0 auto 0;height:130px;background:linear-gradient(180deg,var(--tone-soft),transparent);pointer-events:none}
+.rs-card::before{content:"";position:absolute;inset:0 0 auto 0;height:140px;background:linear-gradient(180deg,color-mix(in srgb,var(--blue) 12%,#fff),transparent);pointer-events:none}
 .rs-card>*{position:relative}
-.rs-card.good{--tone:var(--green);--tone-soft:#e8f7f0}
-.rs-card.mid{--tone:var(--blue)}
-.rs-card.low{--tone:#d98a1f;--tone-soft:#fff4e0}
 .rs-card .notice{text-align:left}
-.rs-chip{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:99px;background:#fff;border:1px solid var(--line);color:var(--green);font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;box-shadow:0 2px 8px rgba(23,42,86,.05)}
-.rs-chip i{width:7px;height:7px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px color-mix(in srgb,var(--green) 22%,transparent)}
+.rs-chip{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:99px;background:#fff;border:1px solid color-mix(in srgb,var(--blue) 22%,#fff);color:var(--blue-dark);font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;box-shadow:0 2px 8px rgba(23,42,86,.05)}
+.rs-chip i{width:7px;height:7px;border-radius:50%;background:var(--blue);box-shadow:0 0 0 3px color-mix(in srgb,var(--blue) 22%,transparent)}
 .rs-title{margin:14px 0 18px;font-size:19px;font-weight:800;letter-spacing:-.01em;color:var(--ink)}
 .rs-ring{position:relative;width:176px;height:176px;margin:0 auto}
 .rs-ring svg{width:100%;height:100%;transform:rotate(-90deg)}
@@ -685,7 +682,7 @@ html[data-theme="violet"] .sd-exam,html[data-theme="violet"] .sd-empty{border-ra
 .rs-msg{margin:18px auto 0;max-width:34ch;color:var(--muted);font-size:14px;line-height:1.55}
 .rs-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:22px}
 .rs-tile{display:flex;flex-direction:column;align-items:center;gap:2px;padding:14px 8px 12px;border-radius:16px;border:1px solid var(--line);background:#fff;--t:var(--muted);--ts:#f1f3f8}
-.rs-tile.ok{--t:var(--green);--ts:#e8f7f0}.rs-tile.no{--t:var(--red);--ts:#fdecef}
+.rs-tile{--t:var(--blue);--ts:color-mix(in srgb,var(--blue) 10%,#fff)}.rs-tile.no{--t:var(--blue-dark)}.rs-tile.em{--t:var(--muted);--ts:color-mix(in srgb,var(--blue) 6%,#fff)}
 .rs-ti{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;background:var(--ts);color:var(--t);margin-bottom:6px}
 .rs-ti svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 .rs-tile b{font-size:22px;line-height:1.1;font-weight:800;color:var(--ink);font-variant-numeric:tabular-nums}
