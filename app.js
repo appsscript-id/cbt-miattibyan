@@ -319,13 +319,33 @@ function activeStudents(){return((state.adminData||{}).siswa||[]).filter(s=>s.St
 async function jadwalResults(jid,force,ttl){
   const C=state.jrCache=state.jrCache||{},c=C[jid];
   if(c&&!force&&Date.now()-c.t<(ttl||25000))return c.rows;
-  let rows=[];
-  for(let i=0;i<40;i++){
-    const r=await call('apiHasilPage',state.token,100,rows.length,{jadwalId:jid,kelasId:''});
-    if(!r||!r.rows||!r.rows.length)break;
-    rows=rows.concat(r.rows);if(rows.length>=(r.total||0))break;
-  }
-  C[jid]={t:Date.now(),rows};return rows;
+  const B=state.jrBusy=state.jrBusy||{},E=state.jrErr=state.jrErr||{};
+  if(B[jid])return B[jid];                       // jangan menumpuk permintaan yang sama ke server
+  const load=async()=>{
+    let rows=[];
+    for(let i=0;i<40;i++){
+      const r=await call('apiHasilPage',state.token,100,rows.length,{jadwalId:jid,kelasId:''});
+      if(!r||!r.rows||!r.rows.length)break;
+      rows=rows.concat(r.rows);if(rows.length>=(r.total||0))break;
+    }
+    C[jid]={t:Date.now(),rows};return rows;
+  };
+  const batas=new Promise((_,rej)=>setTimeout(()=>rej(new Error('Server terlalu lama merespons.')),45000));
+  const p=Promise.race([load(),batas])
+    .then(rows=>{E[jid]='';return rows})
+    .catch(e=>{E[jid]=(e&&e.message)||'Data tidak dapat dimuat.';throw e})
+    .finally(()=>{delete B[jid]});
+  B[jid]=p;return p;
+}
+/* Teks status pemuatan data per jadwal: pesan galat + tombol coba lagi, atau "Memuat data..." */
+function jrWait(j){
+  const err=j&&(state.jrErr||{})[j.JadwalID];
+  return err?`<div class="empty">Data belum dapat dimuat: ${esc(err)}<div style="margin-top:10px"><button type="button" class="btn light small-btn" onclick="retryDash()">↻ Coba lagi</button></div></div>`:'<div class="empty">Memuat data...</div>';
+}
+function retryDash(){
+  const d=state.dash;if(!d)return;state.jrErr={};
+  [paintSkor,paintBelum].forEach(fn=>{try{fn(d)}catch(e){console.error(fn.name,e)}});
+  enrichDashboard(d);
 }
 /* Status tiap siswa aktif untuk satu jadwal: selesai / mengerjakan / belum */
 function rosterOf(j,rows,live){
@@ -357,7 +377,7 @@ function liveCardHtml(d,x,off){
     <div class="lc-prog"><span class="tiny muted">PROGRES RATA-RATA PESERTA</span><div class="lc-bar"><span style="width:${avg}%"></span></div><b>${avg}%</b></div>
     <div class="lc-actions"><button type="button" class="btn primary small-btn" onclick="monitorNow()">● Monitor sekarang</button>${j?`<button type="button" class="btn light small-btn" onclick="detailUjian('${id}')">Lihat detail ujian →</button><button type="button" class="btn light small-btn" onclick="beritaAcara('${id}')">🖨 Berita acara</button>`:''}</div></div>
     <div class="lc-side"><div class="lc-time"><span class="tiny muted">WAKTU TERSISA</span><b data-until-hms="${endMs}">${hms(endMs-Date.now())}</b></div>
-    <div class="lc-cnts">${tile('c-ok',cnt.aktif,'Aktif',pc(cnt.aktif),'Sedang mengerjakan dan aktif')}${tile('c-idle',cnt.idle,'Idle',pc(cnt.idle),'Tersambung, tetapi belum ada jawaban baru lebih dari 3 menit')}${tile('c-off',hasOff?cnt.offline:'–','Offline',hasOff?pc(cnt.offline):'',hasOff?'Tidak ada sinyal dari perangkat siswa lebih dari 2 menit':'Perlu pembaruan Apps Script (heartbeat)')}${tile('c-done',sel===null?'…':sel,'Selesai',sel===null?'':pc(sel),'Sudah mengumpulkan ujian')}</div></div></div>`;
+    <div class="lc-cnts">${tile('c-ok',cnt.aktif,'Aktif',pc(cnt.aktif),'Sedang mengerjakan dan aktif')}${tile('c-idle',cnt.idle,'Idle',pc(cnt.idle),'Tersambung, tetapi belum ada jawaban baru lebih dari 3 menit')}${tile('c-off',hasOff?cnt.offline:'–','Offline',hasOff?pc(cnt.offline):'',hasOff?'Tidak ada sinyal dari perangkat siswa lebih dari 2 menit':'Perlu pembaruan Apps Script (heartbeat)')}${tile('c-done',sel===null?((j&&(state.jrErr||{})[j.JadwalID])?'–':'…'):sel,'Selesai',sel===null?'':pc(sel),'Sudah mengumpulkan ujian')}</div></div></div>`;
 }
 function paintLiveCards(d){
   const box=$('dashLiveCards');if(!box)return;
@@ -453,7 +473,7 @@ function paintSkor(d){
   const {j}=dashSelJadwal(d);if(!j){box.innerHTML='';return}
   const cache=(state.jrCache||{})[j.JadwalID],medal=['🥇','🥈','🥉'];
   let body;
-  if(!cache)body='<div class="empty">Memuat data...</div>';
+  if(!cache)body=jrWait(j);
   else{
     const top=cache.rows.map(r=>({n:r.namaSiswa,k:r.namaKelas,v:Number(r.Nilai),t:Number(r.DurasiDetik)||0})).filter(x=>!isNaN(x.v))
       .sort((a,b)=>b.v-a.v||a.t-b.t||String(a.n).localeCompare(String(b.n))).slice(0,5);
@@ -471,7 +491,7 @@ function paintBelum(d){
   const opts=J.map(r=>opt(r.JadwalID,r.NamaJadwal,r.JadwalID===j.JadwalID)).join('');
   const head=(t,extra='')=>`<div class="list-head"><h3>${t}</h3><div class="inline-field"><select id="dbJadwal" style="max-width:260px">${opts}</select>${extra}</div></div>`;
   if(!cache){
-    box.innerHTML=`<div class="panel table-panel dash-block">${head('Siswa belum selesai &amp; susulan')}<div class="empty">Memuat data...</div></div>`;
+    box.innerHTML=`<div class="panel table-panel dash-block">${head('Siswa belum selesai &amp; susulan')}${jrWait(j)}</div>`;
     $('dbJadwal').onchange=e=>selectDashJadwal(e.target.value,d);
     return;
   }
@@ -490,7 +510,7 @@ async function enrichDashboard(d){
   const tk=state.navTicket;d=d||state.dash;if(!d)return;
   const ids={};activeJadwal(d).forEach(x=>{const j=findJadwal(x);if(j)ids[j.JadwalID]=25000});
   if(state.dashJadwal&&!(state.dashJadwal in ids))ids[state.dashJadwal]=ids[state.dashJadwal]||120000;
-  try{await Promise.all(Object.keys(ids).map(id=>jadwalResults(id,false,ids[id])))}catch(e){return}
+  await Promise.all(Object.keys(ids).map(id=>jadwalResults(id,false,ids[id]).catch(e=>console.error('jadwalResults',id,e))));
   if(tk!==state.navTicket||!$('dashLiveCards'))return;
   [paintLiveCards,paintBelum,paintSkor,paintAttn].forEach(fn=>{try{fn(d)}catch(e){console.error(fn.name,e)}});
 }
