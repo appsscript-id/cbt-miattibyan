@@ -723,3 +723,30 @@ html[data-theme="violet"] .sd-exam,html[data-theme="violet"] .sd-empty{border-ra
 .dlg-actions{display:flex;gap:10px;width:100%;margin-top:22px}
 .dlg-actions .btn{flex:1;height:48px;border-radius:13px;font-weight:700;display:inline-flex;align-items:center;justify-content:center}
 .dlg-actions .btn:only-child{flex:1}
+
+/* ---------- Kartu "Sebelum mulai ujian": ringkas, tidak ikut memanjang ---------- */
+.sd-side{align-self:stretch;position:static}
+.sd-tips{flex:1;display:flex;flex-direction:column;padding:20px 20px 16px}
+.sd-tips h3{margin:0 0 4px;font-size:16px}
+.sd-tips h3::after{content:"Cek tiga hal ini dulu";display:block;margin-top:2px;color:var(--muted);font-size:12px;font-weight:500}
+.sd-tips ul{flex:none;display:block;margin:14px 0 0;padding:0;list-style:none;counter-reset:tp}
+.sd-tips li{counter-increment:tp;display:grid;grid-template-columns:38px 1fr;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.sd-tips li:first-child{border-top:0;padding-top:4px}
+.sd-tips li .sd-ico{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:color-mix(in srgb,var(--blue) 10%,#fff);color:var(--blue)}
+.sd-tips li .sd-ico svg{width:18px;height:18px}
+.sd-tips li b{font-size:13px;color:var(--ink)}
+.sd-tips li small{margin-top:1px;font-size:12px;line-height:1.4}
+@media(max-width:1000px){.sd-side{position:static}.sd-tips ul{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.sd-tips li{border:0;padding:0;grid-template-columns:1fr;gap:8px}}
+.sd-help{margin-top:auto;padding:12px 14px;border-radius:14px;background:color-mix(in srgb,var(--blue) 7%,#fff);border:1px solid color-mix(in srgb,var(--blue) 16%,#fff);color:var(--blue-dark);font-size:12px;line-height:1.5}
+.sd-help b{display:block;font-size:13px;margin-bottom:1px}
+.sd-tips ul{margin-bottom:16px}
+@media(max-width:1000px){.sd-help{display:none}}
+
+/* ---------- Sejajarkan baris kartu: ujian ↔ progres, riwayat ↔ tips ---------- */
+@media(min-width:1001px){
+  .sd-side{display:contents}
+  .sd-exams,.sd-empty{margin-bottom:24px}
+  .sd-prog{grid-column:2;grid-row:2;align-self:stretch;margin-bottom:24px}
+  .sd-tips{grid-column:2;grid-row:3;align-self:stretch}
+  .sd-history{align-self:stretch}
+}
