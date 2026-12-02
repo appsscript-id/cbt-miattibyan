@@ -4,6 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>CBT TKA SD</title>
+  <meta name="theme-color" content="#2457d6">
+  <meta name="description" content="Platform latihan dan simulasi Tes Kemampuan Akademik Sekolah Dasar.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" href="icons/favicon-64.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="CBT TKA SD">
   <script>try{var t=localStorage.getItem("cbt_tema");if(t&&t!=="biru")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -67,6 +75,8 @@
 
           <button class="btn primary full" type="submit">Masuk ke aplikasi</button>
           <p class="lc-help"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7.8v.2"/></svg><span>Lupa username atau password? Hubungi administrator sekolah.</span></p>
+          <button type="button" id="installBtn" class="btn light full install-btn hidden"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 20h14"/></svg>Pasang aplikasi di perangkat ini</button>
+          <p id="installHint" class="install-hint hidden">Di iPhone/iPad: ketuk tombol <b>Bagikan</b> di Safari, lalu pilih <b>Tambah ke Layar Utama</b>.</p>
         </form>
       </div>
     </section>
@@ -180,6 +190,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
   <script src="app.js?v=1.7.8"></script>
+  <script src="pwa.js"></script>
   <script>
   /* Tampilan login: tombol peran & tampilkan password (nilai tetap dibaca app.js dari #loginRole) */
   (function(){
