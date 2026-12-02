@@ -1140,7 +1140,7 @@ $('modalBody').addEventListener('toggle',async e=>{
     }
   }catch(err){grid.innerHTML='<div class="muted tiny">'+esc(err.message)+'</div>';d.dataset.loaded=''}
 },true);
-$('modalBody').addEventListener('click',e=>{if(e.target.matches&&e.target.matches('.foto-grid img')){e.target.classList.toggle('zoom');return}const c=e.target.closest('[data-cf]');if(c&&state.confirmRes){state.confirmRes(c.dataset.cf==='1');return}const b=e.target.closest('[data-mact]');if(!b)return;if(b.dataset.mact==='exportAnalisis')exportAnalisis();else if(b.dataset.mact==='printLembar')printLembar()});
+$('modalBody').addEventListener('click',e=>{if(e.target.matches&&e.target.matches('.foto-grid img')){e.target.classList.toggle('zoom');return}const c=e.target.closest('[data-cf]');if(c&&state.confirmRes){state.confirmRes(c.dataset.cf==='1');return}const b=e.target.closest('[data-mact]');if(!b)return;if(b.dataset.mact==='exportAnalisis')exportAnalisis();else if(b.dataset.mact==='printLembar')printLembar();else if(b.dataset.mact==='pdfLembar')pdfLembar()});
 $('modalBody').addEventListener('submit',async e=>{if(e.target.id!=='spwForm')return;e.preventDefault();const x=Object.fromEntries(new FormData(e.target));if(x.baru!==x.baru2){toast('Password baru dan pengulangannya tidak sama.');return}
   const btn=e.target.querySelector('button.primary');btn.disabled=true;try{await call('apiStudentChangePassword',state.token,x.lama,x.baru);closeModal();toast('Password berhasil diganti. Gunakan password baru saat login berikutnya.')}catch(err){toast(err.message);btn.disabled=false}});
 
@@ -1183,7 +1183,7 @@ function lembarHtml(d,admin,extra,cetak){
   }).join('');
   const nama=S.namaSekolah||'',sub=[S.alamat,S.npsn?'NPSN '+S.npsn:'',S.tahunAjaran?'Tahun Ajaran '+S.tahunAjaran:''].filter(Boolean).join(' · ');
   const logo=S.logo?`<img src="${esc(driveUrl(S.logo))}" alt="">`:`<span class="lj-logo">CBT</span>`;
-  const bar=cetak?'':`<div class="lj-bar"><button type="button" class="btn primary small-btn" data-mact="printLembar">⬇ Unduh PDF / Cetak</button></div>`;
+  const bar=cetak?'':`<div class="lj-bar"><button type="button" class="btn light small-btn" data-mact="printLembar">🖨 Cetak</button> <button type="button" class="btn primary small-btn" data-mact="pdfLembar">⬇ Unduh PDF</button></div>`;
   return `<div class="lj">${bar}
     <header class="lj-kop">${logo}<div class="lj-kop-t"><b>${esc(nama||'CBT TKA SD')}</b>${sub?`<span>${esc(sub)}</span>`:''}</div><div class="lj-doc"><small>DOKUMEN</small><strong>Lembar Hasil Ujian</strong></div></header>
     <div class="lj-top"><div class="lj-id">${idr.map(r=>`<div><span>${r[0]}</span><b>${esc(r[1])}</b></div>`).join('')}</div>
@@ -1200,10 +1200,11 @@ function namaFileLembar(d){
   const tgl=new Date(d.selesai||Date.now()),t=isNaN(tgl)?'':tgl.toISOString().slice(0,10);
   return ['Hasil_Ujian',s,d.mapel||d.paket,t].filter(Boolean).join('_');
 }
+function pdfLembar(){const L=state.lembar;if(!L){toast('Data lembar hasil tidak ditemukan.');return}unduhPdfLembar(L.d,L.admin)}
 function printLembar(){const L=state.lembar;if(!L){toast('Data lembar hasil tidak ditemukan.');return}printHtmlA4(lembarHtml(L.d,L.admin,'',true),true,namaFileLembar(L.d))}
 /* Unduh PDF langsung dari layar hasil / daftar nilai siswa */
 async function unduhPdfSiswa(sesiId){
-  try{toast('Menyiapkan PDF...');const d=await call('apiStudentReview',state.token,sesiId);state.lembar={d,admin:false};printHtmlA4(lembarHtml(d,false,'',true),true,namaFileLembar(d))}
+  try{toast('Menyiapkan PDF...');const d=await call('apiStudentReview',state.token,sesiId);state.lembar={d,admin:false};await unduhPdfLembar(d,false)}
   catch(e){toast(e.message)}
 }
 
