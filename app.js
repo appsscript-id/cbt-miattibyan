@@ -1264,6 +1264,8 @@ function renderCards(){
   <div class="wide"><label>Alamat web di QR code</label><div class="inline-field"><input id="kUrl" value="${esc(loginUrl())}" placeholder="${esc(defaultUrl())}"><button type="button" class="btn light" id="kUrlSave">Simpan alamat</button></div><p class="tiny muted field-note">Alamat yang dibuka siswa saat memindai QR code. Kosongkan untuk memakai alamat aplikasi ini.</p></div></div>
   <p class="tiny muted field-note"><b>Pakai password sebelumnya</b>: kartu dicetak dengan password yang sama seperti kartu terdahulu, tidak ada yang diganti. Jika siswa belum punya password tersimpan (baru pertama dicetak, atau sudah mengganti password sendiri), dibuatkan password baru satu kali lalu disimpan untuk cetak berikutnya. <b>Buat password acak baru</b>: password lama tidak berlaku lagi. <b>Manual</b>: ketik sendiri untuk satu siswa; jika dikosongkan, kolom password pada kartu dibiarkan kosong dan password siswa tidak diubah.</p>
   <div class="form-actions"><button type="button" class="btn primary" id="kGo">🖨 Cetak</button><button type="button" class="btn light" id="kPdf">⬇ Simpan PDF</button><button type="button" class="btn light" id="kJpg">⬇ Simpan JPEG</button></div>${res}</div>
+  <div class="panel table-panel"><div class="list-head"><h3>Daftar peserta &amp; password</h3><span class="muted tiny" id="dpInfo"></span></div>
+  <div class="form-actions" style="margin:0 0 12px"><button type="button" class="btn light" id="dpGo">👁 Tampilkan daftar</button><button type="button" class="btn light hidden" id="dpHide">Sembunyikan</button></div><div id="dpBody"></div></div>
   <div class="panel table-panel"><div class="list-head"><h3>Pratinjau</h3><span class="muted tiny" id="kInfo"></span></div><div class="paper-area" id="kPrev"></div></div>`;
 
   const sel=()=>{const kid=$('kKelas').value,sid=$('kSiswa').value;const list=aktif.filter(x=>x.KelasID===kid&&(!sid||x.SiswaID===sid)).sort((a,b)=>String(a.NamaSiswa).localeCompare(String(b.NamaSiswa)));return{kid,sid,list,a5:$('kUkuran').value==='A5',mode:$('kMode').value,pw:($('kPw').value||'').trim()}};
@@ -1282,9 +1284,24 @@ function renderCards(){
     $('kPrev').innerHTML=`<div class="paper-wrap"><div class="paper ${v.a5?'a5':'a4'}">${body}</div></div>`;
     fitPaper();
   };
-  $('kKelas').onchange=()=>{$('kSiswa').value='';fillSiswa();preview()};
+  $('kKelas').onchange=()=>{$('kSiswa').value='';fillSiswa();preview();dpClear()};
   ['kSiswa','kUkuran','kMode'].forEach(id=>$(id).onchange=preview);$('kPw').oninput=preview;
   fillSiswa();preview();
+  const dpClear=()=>{$('dpBody').innerHTML='';$('dpHide').classList.add('hidden');$('dpInfo').textContent='';$('dpGo').textContent='👁 Tampilkan daftar'};
+  $('dpGo').onclick=async()=>{
+    const kid=$('kKelas').value;if(!kid){toast('Pilih kelas.');return}
+    $('dpGo').disabled=true;
+    try{
+      const r=await call('apiDaftarPeserta',state.token,kid);
+      const rows=r.siswa.map((x,i)=>[i+1,esc(x.nama),esc(x.nisn||'-'),`<span class="k-mono">${esc(x.username)}</span>`,x.password?`<b class="k-mono">${esc(x.password)}</b>`:'<span class="muted tiny">belum tersimpan</span>']);
+      $('dpBody').innerHTML=table(['No','Nama','NISN','Username','Password'],rows);
+      const belum=r.siswa.filter(x=>!x.password).length;
+      $('dpInfo').textContent=`Kelas ${r.kelas} · ${r.siswa.length} siswa${belum?' · '+belum+' belum tersimpan':''}`;
+      $('dpGo').textContent='↻ Muat ulang';$('dpHide').classList.remove('hidden');
+    }catch(e){toast(e.message)}
+    finally{$('dpGo').disabled=false}
+  };
+  $('dpHide').onclick=dpClear;
   $('kUrlSave').onclick=()=>{const v=$('kUrl').value.trim();if(v&&!/^https?:\/\//i.test(v)){toast('Alamat harus diawali http:// atau https://');return}try{v?localStorage.setItem('cbt_kartu_url',v):localStorage.removeItem('cbt_kartu_url')}catch(e){}toast('Alamat QR code disimpan.');preview()};
 
   const run=async act=>{
