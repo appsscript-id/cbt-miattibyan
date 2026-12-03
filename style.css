@@ -1198,3 +1198,10 @@ html[data-theme="violet"] .sd-exam,html[data-theme="violet"] .sd-empty{border-ra
   .bn-item .ic{width:22px;height:22px}
   .bn-item span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 }
+
+/* ===== Tombol aksi di tabel: satu baris, sama tinggi, sejajar antarbaris (v1.8.17) ===== */
+.data-table .actions{flex-wrap:nowrap;align-items:center;gap:6px}
+.data-table .actions .btn{flex:none;display:inline-flex;align-items:center;justify-content:center;height:30px;min-width:64px;padding:0 10px;white-space:nowrap;line-height:1}
+.data-table .actions .btn[data-act="regentoken"],.data-table .actions .btn[data-act="resetpw"]{min-width:86px}
+.data-table .actions .btn[data-act="status"]{min-width:96px}   /* "Aktifkan" dan "Nonaktifkan" selebar */
+.data-table td:has(>.actions){width:1%}                        /* kolom Aksi selebar tombolnya saja */
