@@ -914,7 +914,7 @@ function renderQuestions(){
   const ops=ed?d.opsi.filter(o=>o.SoalID===ed.SoalID):[];
   const op=k=>ops.find(o=>String(o.KodeOpsi).toUpperCase()===k)||{};
   const stName=id=>(d.stimulus.find(s=>s.StimulusID===id)||{}).Judul||'';
-  $('adminContent').innerHTML=pageHead('Bank soal','Pilihan ganda, pilihan ganda kompleks, dan benar/salah. Rumus ditulis di antara tanda $, misalnya $\\frac{3}{4}$, $2^3$, atau $12 \\times 5$.')
+  $('adminContent').innerHTML=pageHead('Bank soal','Pilihan ganda, pilihan ganda kompleks, dan benar/salah. Rumus ditulis di antara tanda $, misalnya $\\frac{3}{4}$, $2^3$, atau $12 \\times 5$.','<button type="button" class="btn primary small-btn" onclick="cetakSoal()">Cetak soal (kertas)</button>')
   +`<div class="panel form-panel"><h3>${formTitle('soal','soal')}</h3><form id="questionForm" class="form-grid" data-tipe="${tipe}">
     <div><label>Mata pelajaran *</label><select name="mapel">${mapelOpts(mapel)}</select></div>
     <div><label>Tipe soal *</label><select name="tipe">${Object.keys(TIPE).map(k=>opt(k,TIPE[k],k===tipe)).join('')}</select></div>
@@ -1526,6 +1526,93 @@ async function saveCards(list,withPw,a5,fmt,name){
   }catch(e){toast('Gagal menyimpan: '+e.message)}
 }
 function downloadKartuXlsx(){const h=state.kartu&&state.kartu.hasil;if(!h)return;downloadTable('akun_siswa_'+String(h.kelas).replace(/[^\w-]+/g,'_'),[['Nama','NISN','Kelas','Username','Password'],...h.siswa.map(x=>[x.nama,x.nisn,x.kelas,x.username,x.password])])}
+
+/* ---------- Cetak naskah soal untuk ujian kertas (dari menu Bank Soal) ---------- */
+async function cetakSoal(){
+  try{
+    const d=await ensureAdminKeys(['soal','opsi','stimulus','paket']);
+    const aktif=(d.soal||[]).filter(q=>q.Status!=='NONAKTIF');
+    const dicentang=(d.soal||[]).filter(q=>SEL.soal.has(String(q.SoalID)));
+    if(!aktif.length&&!dicentang.length){toast('Belum ada soal aktif di bank soal.');return}
+    const paket=(d.paket||[]).filter(p=>p.Status!=='NONAKTIF');
+    const mapel=[...new Set(aktif.map(q=>q.MataPelajaran))].sort();
+    const sumber=(dicentang.length?opt('CENTANG','Soal yang dicentang ('+dicentang.length+' soal)',true):'')
+      +(paket.length?`<optgroup label="Sesuai paket ujian">${paket.map(p=>opt('P:'+p.PaketID,p.NamaPaket)).join('')}</optgroup>`:'')
+      +(mapel.length?`<optgroup label="Semua soal aktif per mata pelajaran">${mapel.map(m=>opt('M:'+m,m)).join('')}</optgroup>`:'');
+    openModal('Cetak soal untuk ujian kertas',`<form id="cetakForm" class="form-grid">
+      <div class="wide"><label>Ambil soal dari</label><select name="sumber">${sumber}</select></div>
+      <div class="wide"><label>Judul kecil (opsional)</label><input name="judul" placeholder="Contoh: Latihan Mapel Bahasa Jawa"></div>
+      <div><label>Kelas (boleh dikosongkan)</label><input name="kelas" placeholder="Contoh: 6"></div>
+      <div><label>Hari / Tanggal (boleh dikosongkan)</label><input name="tanggal" type="date"></div>
+      <div><label>Lama pengerjaan, menit</label><input name="durasi" type="number" min="1" max="600"></div>
+      <div class="form-actions wide"><button class="btn primary">Cetak / Simpan PDF</button></div>
+      <p class="tiny muted wide" style="margin:0">Untuk menyimpan sebagai PDF, pilih tujuan <b>Simpan sebagai PDF</b> di jendela cetak.</p></form>`);
+    const F=$('cetakForm'),E=F.elements;
+    const paketDipilih=()=>E.sumber.value.startsWith('P:')?paket.find(p=>p.PaketID===E.sumber.value.slice(2)):null;
+    const isi=()=>{const p=paketDipilih();E.judul.value=p?p.NamaPaket:'';E.durasi.value=p?p.DurasiMenit||'':''};
+    E.sumber.onchange=isi;isi();
+    F.onsubmit=e=>{
+      e.preventDefault();
+      const p=paketDipilih(),v=E.sumber.value;
+      const list=v==='CENTANG'?dicentang:p?soalPaket(p,aktif):aktif.filter(q=>q.MataPelajaran===v.slice(2));
+      if(!list.length){toast('Tidak ada soal aktif untuk pilihan ini.');return}
+      const info={judul:E.judul.value.trim(),kelas:E.kelas.value.trim(),tanggal:E.tanggal.value,durasi:E.durasi.value.trim()};
+      const mp=[...new Set(list.map(q=>q.MataPelajaran))].join(', ');
+      closeModal();
+      printHtmlA4(naskahHtml(kelompokBacaan(list),d,mp,info),true,['Soal',mp,info.judul,info.kelas].filter(Boolean).join(' '));
+    };
+  }catch(e){toast(e.message)}
+}
+/* Pilihan soal mengikuti pengaturan paket (sama dengan server), tetapi tanpa diacak */
+function soalPaket(p,aktif){
+  const baca=(x,def)=>{try{const r=JSON.parse(String(x||''));return r==null?def:r}catch(e){return def}};
+  let qs=aktif.filter(q=>q.MataPelajaran===p.MataPelajaran);
+  const pilih=baca(p.SoalJSON,[]),materi=baca(p.FilterMateri,[]),komposisi=baca(p.KomposisiLevel,null);
+  if(pilih.length)qs=pilih.map(id=>qs.find(q=>q.SoalID===id)).filter(Boolean);
+  else if(materi.length){const m=materi.map(x=>String(x).trim().toLowerCase());qs=qs.filter(q=>m.includes(String(q.Materi).trim().toLowerCase()))}
+  if(komposisi){
+    const lv=q=>{const l=String(q.TingkatKesulitan||'').trim().toLowerCase();return l==='mudah'?'Mudah':(l==='sulit'||l==='sukar')?'Sulit':'Sedang'};
+    const sisa={...komposisi},total=['Mudah','Sedang','Sulit'].reduce((a,l)=>a+Number(sisa[l]||0),0),ambil=new Set();
+    kelompokBacaan(qs).forEach(q=>{if(Number(sisa[lv(q)])>0){sisa[lv(q)]--;ambil.add(q.SoalID)}});
+    qs.forEach(q=>{if(ambil.size<total)ambil.add(q.SoalID)});
+    return qs.filter(q=>ambil.has(q.SoalID));
+  }
+  const n=Number(p.JumlahSoal);
+  return n>0?kelompokBacaan(qs).slice(0,n):qs;
+}
+/* Soal dengan teks bacaan yang sama diletakkan berurutan */
+function kelompokBacaan(list){
+  const g=new Map();
+  list.forEach(q=>{const k=q.StimulusID?'S:'+q.StimulusID:'Q:'+q.SoalID;if(!g.has(k))g.set(k,[]);g.get(k).push(q)});
+  return [...g.values()].flat();
+}
+function naskahHtml(list,d,mapel,info){
+  const S=state.sekolah||{},gbr=(u,c)=>String(u||'').trim()?`<img class="${c}" src="${esc(driveUrl(u))}" alt="">`:'';
+  const tgl=info.tanggal?new Date(info.tanggal+'T00:00:00').toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'}):'';
+  const isian=(l,v)=>`<div class="ls-isi"><span>${l}</span><span>:</span><span${v?'':' class="ls-kosong"'}>${esc(v)}</span></div>`;
+  let bacaan='';
+  const butir=list.map((q,i)=>{
+    const tipe=q.TipeSoal||'PG';
+    const ops=(d.opsi||[]).filter(o=>o.SoalID===q.SoalID).sort((a,b)=>String(a.KodeOpsi).localeCompare(String(b.KodeOpsi)));
+    const st=q.StimulusID&&q.StimulusID!==bacaan?(d.stimulus||[]).find(s=>s.StimulusID===q.StimulusID):null;
+    bacaan=q.StimulusID||'';
+    let jawab;
+    if(tipe==='BS')jawab=ops.map(o=>`<div class="ls-bs"><span>${esc(o.TeksOpsi)}${gbr(o.GambarURL,'ls-gopsi')}</span><span>Benar / Salah</span></div>`).join('');
+    else{
+      /* pilihan pendek disusun dua kolom (a c / b d) agar hemat kertas */
+      const pendek=ops.length>2&&ops.every(o=>String(o.TeksOpsi||'').length<=28&&!String(o.GambarURL||'').trim());
+      jawab=`<div class="ls-ops${pendek?' dua':''}"${pendek?` style="grid-template-rows:repeat(${Math.ceil(ops.length/2)},auto)"`:''}>${ops.map((o,k)=>`<div class="ls-op"><span>${String.fromCharCode(97+k)}.</span><span>${esc(o.TeksOpsi)}${gbr(o.GambarURL,'ls-gopsi')}</span></div>`).join('')}</div>`;
+    }
+    const petunjuk=tipe==='PGK'?'(Jawaban benar lebih dari satu.)':tipe==='BS'?'(Lingkari Benar atau Salah.)':'';
+    return `<div class="ls-blok">${st?`<div class="ls-bacaan"><b>Bacaan: ${esc(st.Judul)}</b><div>${esc(st.Teks)}</div>${gbr(st.GambarURL,'ls-gbr')}</div>`:''}
+      <div class="ls-soal"><span>${i+1}.</span><div><div class="ls-tanya">${esc(q.Pertanyaan)}</div>${petunjuk?`<i class="ls-petunjuk">${petunjuk}</i>`:''}${gbr(q.GambarURL,'ls-gbr')}${jawab}</div></div></div>`;
+  }).join('');
+  return `<div class="ls">
+    <div class="ls-kop">${S.namaSekolah?`<b>${esc(S.namaSekolah.toUpperCase())}</b>`:''}${S.tahunAjaran?`<div>Tahun Ajaran ${esc(S.tahunAjaran)}</div>`:''}</div>
+    <div class="ls-judul"><b>LEMBAR SOAL</b><div>${esc(mapel.toUpperCase())}</div>${info.judul?`<div>${esc(info.judul)}</div>`:''}</div>
+    <div class="ls-id">${isian('Nama','')}${isian('Kelas',info.kelas)}${isian('Mata Pelajaran',mapel)}${isian('Hari / Tanggal',tgl)}${isian('Lama Pengerjaan',info.durasi?info.durasi+' menit':'')}</div>
+    ${butir}</div>`;
+}
 
 /* ---------- Pengaturan ---------- */
 async function renderSettings(tk){
