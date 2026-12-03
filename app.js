@@ -1259,10 +1259,10 @@ function renderCards(){
   <div class="form-grid"><div><label>Kelas</label><select id="kKelas">${kelas.map(k=>opt(k.KelasID,`${k.NamaKelas} (${cnt(k.KelasID)} siswa)`,k.KelasID===K.kelasId)).join('')}</select></div>
   <div><label>Siswa</label><select id="kSiswa"></select></div>
   <div><label>Ukuran kertas</label><select id="kUkuran">${opt('A4','A4 — 8 kartu per halaman',!K.a5)}${opt('A5','A5 — 1 kartu besar per halaman (di tengah)',!!K.a5)}</select></div>
-  <div><label>Password di kartu</label><select id="kMode">${opt('baru','Otomatis — buat password acak baru',K.mode!=='manual')}${opt('manual','Manual — ketik sendiri / kosongkan',K.mode==='manual')}</select></div>
+  <div><label>Password di kartu</label><select id="kMode">${opt('simpan','Pakai password sebelumnya (tidak diganti)',!K.mode||K.mode==='simpan')}${opt('baru','Buat password acak baru (password lama tidak berlaku)',K.mode==='baru')}${opt('manual','Manual — ketik sendiri / kosongkan',K.mode==='manual')}</select></div>
   <div id="kPwWrap" class="hidden"><label>Password manual</label><input id="kPw" type="text" autocomplete="off" minlength="6" placeholder="Min. 6 karakter (kosong = ditulis tangan)"><p class="tiny muted field-note" id="kPwNote"></p></div>
   <div class="wide"><label>Alamat web di QR code</label><div class="inline-field"><input id="kUrl" value="${esc(loginUrl())}" placeholder="${esc(defaultUrl())}"><button type="button" class="btn light" id="kUrlSave">Simpan alamat</button></div><p class="tiny muted field-note">Alamat yang dibuka siswa saat memindai QR code. Kosongkan untuk memakai alamat aplikasi ini.</p></div></div>
-  <p class="tiny muted field-note">Password tersimpan terenkripsi sehingga tidak bisa ditampilkan ulang. <b>Otomatis</b> membuat password acak baru untuk siswa yang dipilih (satu siswa atau semua siswa aktif di kelas). <b>Manual</b> memungkinkan Anda mengetik password sendiri untuk satu siswa; jika dikosongkan, kolom password pada kartu dibiarkan kosong untuk ditulis tangan dan password siswa tidak diubah.</p>
+  <p class="tiny muted field-note"><b>Pakai password sebelumnya</b>: kartu dicetak dengan password yang sama seperti kartu terdahulu, tidak ada yang diganti. Jika siswa belum punya password tersimpan (baru pertama dicetak, atau sudah mengganti password sendiri), dibuatkan password baru satu kali lalu disimpan untuk cetak berikutnya. <b>Buat password acak baru</b>: password lama tidak berlaku lagi. <b>Manual</b>: ketik sendiri untuk satu siswa; jika dikosongkan, kolom password pada kartu dibiarkan kosong dan password siswa tidak diubah.</p>
   <div class="form-actions"><button type="button" class="btn primary" id="kGo">🖨 Cetak</button><button type="button" class="btn light" id="kPdf">⬇ Simpan PDF</button><button type="button" class="btn light" id="kJpg">⬇ Simpan JPEG</button></div>${res}</div>
   <div class="panel table-panel"><div class="list-head"><h3>Pratinjau</h3><span class="muted tiny" id="kInfo"></span></div><div class="paper-area" id="kPrev"></div></div>`;
 
@@ -1302,6 +1302,18 @@ function renderCards(){
         const r=await call('apiResetStudentPassword',state.token,v.sid,v.pw);
         const siswa=[{...toCard(v.list[0]),username:r.username||v.list[0].Username,password:r.password||v.pw}];
         state.kartu.hasil={kelas:kn,siswa,a5,file};renderCards();go(siswa,true);
+      }catch(e){toast(e.message)}
+      return;
+    }
+    if(v.mode==='simpan'){
+      const belum=v.list.filter(x=>!x.AdaPwKartu).length;
+      if(belum&&!await confirmBox('Password belum tersimpan',`<b>${belum} siswa</b> belum punya password tersimpan (baru pertama dicetak, atau sudah mengganti password sendiri). Untuk mereka dibuat <b>password baru satu kali</b> lalu disimpan, sehingga cetak berikutnya memakai password yang sama. Siswa lainnya tidak berubah.`,'Lanjutkan',true))return;
+      try{
+        toast('Menyiapkan kartu...');
+        const r=await call('apiResetPasswordKelas',state.token,v.kid,true,v.sid||'');
+        const siswa=r.siswa,ds=(state.adminData&&state.adminData.siswa)||[];
+        siswa.forEach(x=>{const m=ds.find(y=>y.SiswaID===x.id);if(m)m.AdaPwKartu=true});
+        renderCards();go(siswa,true);
       }catch(e){toast(e.message)}
       return;
     }
