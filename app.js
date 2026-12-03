@@ -1663,14 +1663,14 @@ function naskahHtml(list,d,mapel,info){
       jawab=`<div class="ls-ops${pendek?' dua':''}"${pendek?` style="grid-template-rows:repeat(${Math.ceil(ops.length/2)},auto)"`:''}>${ops.map((o,k)=>`<div class="ls-op"><span>${String.fromCharCode(97+k)}.</span><span>${esc(o.TeksOpsi)}${gbr(o.GambarURL,'ls-gopsi')}</span></div>`).join('')}</div>`;
     }
     const petunjuk=tipe==='PGK'?'(Jawaban benar lebih dari satu.)':tipe==='BS'?'(Lingkari Benar atau Salah.)':'';
-    let atas='',sebaris='';
+    let bac='';
     if(st){
-      const jd=String(st.Judul||'').trim(),tk=String(st.Teks||'').trim(),jl=/^bacaan\b/i.test(jd)?jd:'Bacaan: '+jd,satu=tk&&tk.length<=60&&!/\n/.test(tk)&&!String(st.GambarURL||'').trim();
-      if(satu)sebaris=`<div class="ls-bacaan ls-satu"><b>${esc(jl)}</b> <span>${esc(tk)}</span></div>`;
-      else atas=`<div class="ls-bacaan"><b>${esc(jl)}</b><div>${esc(tk)}</div>${gbr(st.GambarURL,'ls-gbr')}</div>`;
+      const jl=String(st.Judul||'').trim(),tk=String(st.Teks||'').trim(),satu=tk&&tk.length<=60&&!/\n/.test(tk)&&!String(st.GambarURL||'').trim();
+      bac=satu?`<div class="ls-bacaan ls-satu"><b>${esc(jl)}</b> <span>${esc(tk)}</span></div>`
+        :`<div class="ls-bacaan"><b>${esc(jl)}</b>${tk?`<div>${esc(tk)}</div>`:''}${gbr(st.GambarURL,'ls-gbr')}</div>`;
     }
-    return `<div class="ls-blok">${atas}
-      <div class="ls-soal"><span>${i+1}.</span><div>${sebaris}<div class="ls-tanya">${esc(q.Pertanyaan)}</div>${petunjuk?`<i class="ls-petunjuk">${petunjuk}</i>`:''}${gbr(q.GambarURL,'ls-gbr')}${jawab}</div></div></div>`;
+    return `<div class="ls-blok">
+      <div class="ls-soal"><span>${i+1}.</span><div>${bac}<div class="ls-tanya">${esc(q.Pertanyaan)}</div>${petunjuk?`<i class="ls-petunjuk">${petunjuk}</i>`:''}${gbr(q.GambarURL,'ls-gbr')}${jawab}</div></div></div>`;
   }).join('');
   return `<div class="ls">
     <div class="ls-kop">${S.namaSekolah?`<b>${esc(S.namaSekolah.toUpperCase())}</b>`:''}${S.tahunAjaran?`<div>Tahun Ajaran ${esc(S.tahunAjaran)}</div>`:''}</div>

@@ -1217,7 +1217,7 @@ html[data-theme="violet"] .sd-exam,html[data-theme="violet"] .sd-empty{border-ra
   .form-actions:has(#bkNow) .btn{width:100%;min-height:46px}
 }
 
-/* ===== Naskah soal untuk ujian kertas: hitam putih (v1.8.22) ===== */
+/* ===== Naskah soal untuk ujian kertas: hitam putih (v1.8.23) ===== */
 .ls{font:11.5pt/1.45 "Times New Roman",Times,serif;color:#000}
 .ls-kop{text-align:center;padding-bottom:8px;border-bottom:3px double #000}
 .ls-kop b{font-size:15pt}
