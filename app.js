@@ -255,6 +255,21 @@ $('sheetLogout').onclick=()=>{sheetMenu(false);$('adminLogout').click()};
 document.addEventListener('keydown',e=>{if(e.key==='Escape')sheetMenu(false)});
 
 /* ---------- Navigasi admin ---------- */
+/* Ambil data admin yang belum ada. Permintaan yang sedang berjalan dipakai ulang, tidak dikirim dua kali.
+   Hasil ditaruh di objek data saat permintaan dibuat, jadi balasan lama tidak menimpa data yang sudah dimuat ulang. */
+const AMBIL_JALAN=new WeakMap();
+function ambilAdmin(keys){
+  const ad=state.adminData=state.adminData||{};
+  let J=AMBIL_JALAN.get(ad);if(!J)AMBIL_JALAN.set(ad,J={});
+  const need=keys.filter(k=>!(k in ad)),baru=need.filter(k=>!J[k]);
+  if(baru.length){
+    const p=call('apiGetAdminData',state.token,baru)
+      .then(r=>{if(!r)throw new Error('Data dari server kosong. Deploy ulang web app dengan versi baru.');Object.assign(ad,r)})
+      .finally(()=>baru.forEach(k=>delete J[k]));
+    baru.forEach(k=>J[k]=p);
+  }
+  return Promise.all(need.map(k=>J[k]));
+}
 async function adminPage(page,force){
   try{localStorage.setItem(SK_PAGE,page)}catch(e){}
   document.querySelectorAll('#adminView [data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));$('moreBtn').classList.toggle('active',!['dashboard','students','schedules','results'].includes(page));sheetMenu(false);window.scrollTo(0,0);
@@ -269,10 +284,10 @@ async function adminPage(page,force){
     const need=(PD[page]||[]).filter(k=>!(k in state.adminData));
     if(need.length){
       $('adminContent').innerHTML='<div class="empty">Memuat data...</div>';
-      const r=await call('apiGetAdminData',state.token,need);
-      if(!r)throw new Error('Data dari server kosong. Deploy ulang web app dengan versi baru.');
+      const hasilAwal=page==='results'?mintaHasil():null;   // daftar hasil diminta bersamaan, tidak menunggu data lain
+      await ambilAdmin(need);
       if(tk!==state.navTicket)return;
-      Object.assign(state.adminData,r);
+      state._hasilPre=hasilAwal;
     }
     if(page==='dashboard')await renderDashboard(tk);
     if(page==='students')renderStudents();
@@ -285,6 +300,7 @@ async function adminPage(page,force){
     if(page==='account')renderAccount();
     if(page==='cards')renderCards();
     if(page==='settings')await renderSettings(tk);
+    if(page==='dashboard'&&tk===state.navTicket)ambilAdmin(['soal','opsi','stimulus']).catch(()=>{});   // siapkan Bank Soal di belakang layar
   }catch(e){toast(e.message)}
 }
 function chartBars(items,opt={}){
@@ -592,9 +608,8 @@ async function enrichDashboard(d){
   [paintLiveCards,paintBelum,paintSkor,paintAttn].forEach(fn=>{try{fn(d)}catch(e){console.error(fn.name,e)}});
 }
 async function ensureAdminKeys(keys){
-  const ad=state.adminData=state.adminData||{},need=keys.filter(k=>!(k in ad));
-  if(need.length){const r=await call('apiGetAdminData',state.token,need);if(r)Object.assign(ad,r)}
-  return ad;
+  await ambilAdmin(keys);
+  return state.adminData||{};
 }
 /* ---------- Berita acara pelaksanaan ujian (cetak) ---------- */
 function printHtmlA4(html,withMath,fileName){
@@ -1112,11 +1127,17 @@ function renderSchedules(){
 /* ---------- Hasil ujian ---------- */
 function hasilSF(){const F=state.hasilFilter||{};return{jadwalId:F.jadwalId||'',kelasId:F.kelasId||''}}
 function cocokSiswa(nm){const c=String((state.hasilFilter||{}).siswa||'').trim().toLowerCase();return !c||String(nm||'').toLowerCase().indexOf(c)>=0}
+/* Halaman pertama daftar hasil, sesuai filter yang sedang dipilih */
+function mintaHasil(){
+  const cari=String((state.hasilFilter||{}).siswa||'').trim();
+  const p=call('apiHasilPage',state.token,cari?100:30,0,hasilSF());p.catch(()=>{});return p;
+}
 async function loadResults(reset){
+  const awal=state._hasilPre;state._hasilPre=null;
   if(reset||!state.hasil){state.hasil={rows:[],total:0};$('adminContent').innerHTML='<div class="empty">Memuat data...</div>'}
   try{
     const cari=String((state.hasilFilter||{}).siswa||'').trim(),sf=hasilSF(),H=state.hasil;
-    let r=await call('apiHasilPage',state.token,cari?100:30,H.rows.length,sf);
+    let r=await ((reset&&awal)||call('apiHasilPage',state.token,cari?100:30,H.rows.length,sf));
     if(!r)throw new Error('Data dari server kosong. Deploy ulang web app dengan versi baru.');
     H.rows=H.rows.concat(r.rows);H.total=r.total;
     /* filter siswa: ambil semua halaman agar pencarian nama mencakup seluruh hasil */
