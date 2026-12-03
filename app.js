@@ -242,7 +242,15 @@ function promptBox(title,html,placeholder='',okText='OK'){
 /* Pengaman: dialog bawaan browser apa pun dialihkan ke toast */
 window.alert=m=>{try{toast(String(m))}catch(e){}};
 /* ---------- Login / logout ---------- */
-$('loginForm').addEventListener('submit',async e=>{e.preventDefault();try{const r=await call('apiLogin',$('username').value,$('password').value,$('loginRole').value);state.token=r.token;state.profile=r.profile;saveSess();if(r.profile.role==='SISWA'){await loadStudent();}else{ $('adminName').textContent=r.profile.nama;$('adminAvatar').textContent=(r.profile.nama||'A').charAt(0).toUpperCase();show('adminView');await adminPage('dashboard');}}catch(err){toast(err.message)}});
+$('loginForm').addEventListener('submit',async e=>{e.preventDefault();
+  const btn=$('loginForm').querySelector('button'),teks=btn?btn.textContent:'';
+  if(btn){btn.disabled=true;btn.textContent='Masuk...'}
+  try{const r=await call('apiLogin',$('username').value,$('password').value,$('loginRole').value);state.token=r.token;state.profile=r.profile;saveSess();
+    if(r.profile.role==='SISWA'){await loadStudent(r);}
+    else{$('adminName').textContent=r.profile.nama;$('adminAvatar').textContent=(r.profile.nama||'A').charAt(0).toUpperCase();show('adminView');await adminPage('dashboard');}
+  }catch(err){toast(err.message)}
+  finally{if(btn){btn.disabled=false;btn.textContent=teks}}
+});
 $('adminLogout').onclick=logout;$('studentLogout').onclick=logout;
 $('studentPw').onclick=()=>openModal('Ganti password',`<form id="spwForm" class="form-grid one-col"><div><label>Password lama</label><input type="password" name="lama" required autocomplete="current-password"></div><div><label>Password baru (min. 6 karakter)</label><input type="password" name="baru" required minlength="6" autocomplete="new-password"></div><div><label>Ulangi password baru</label><input type="password" name="baru2" required minlength="6" autocomplete="new-password"></div><div class="form-actions"><button class="btn primary">Simpan password</button></div></form>`);
 async function logout(){try{await call('apiLogout',state.token)}catch(e){}clearSess();camStop();hbStop();state.token=null;state.profile=null;state.exam=null;state.dash=null;state.hasil=null;state.adminData=null;state.list={};SEL.soal.clear();state.edit={};state.importPrev=null;state.importRes=null;state.hasilFilter={jadwalId:'',kelasId:''};state.qImportPrev=null;state.qImportRes=null;state.pkg=null;state.kartu=null;state.lastActive=null;state.jrCache={};state.jrBusy={};state.jrErr={};state.jrStart={};state.navTicket=(state.navTicket||0)+1;state.dashBusy=0;closeModal();clearInterval(state.timer);clearInterval(state.dashTimer);guardStop();show('loginView');$('loginForm').reset()}
@@ -265,6 +273,7 @@ async function adminPage(page,force){
     const tk=state.navTicket=(state.navTicket||0)+1;clearInterval(state.dashTimer);
     if(force||!state.adminData)state.adminData={};
     if(page==='dashboard'&&!state.dash)$('adminContent').innerHTML='<div class="empty">Memuat data...</div>';
+    if(page==='dashboard'){state._dashPre=callTO(45000,'apiAdminDashboard',state.token);state._dashPre.catch(()=>{})}   // dimuat bersamaan dengan data admin, tidak berurutan
     const need=(PD[page]||[]).filter(k=>!(k in state.adminData));
     if(need.length){
       $('adminContent').innerHTML='<div class="empty">Memuat data...</div>';
@@ -671,7 +680,8 @@ function paintDashboard(d){
 }
 async function renderDashboard(tk){
   if(state.dash)paintDashboard(state.dash);
-  const d=await callTO(45000,'apiAdminDashboard',state.token);dOff(d);state.dash=d;if(tk!==state.navTicket)return;paintDashboard(d);
+  const pre=state._dashPre;state._dashPre=null;
+  const d=await (pre||callTO(45000,'apiAdminDashboard',state.token));dOff(d);state.dash=d;if(tk!==state.navTicket)return;paintDashboard(d);
   clearInterval(state.dashTimer);
   state.dashTimer=setInterval(()=>{if(tk!==state.navTicket||$('adminView').classList.contains('hidden')){clearInterval(state.dashTimer);return}
     document.querySelectorAll('[data-until]').forEach(el=>el.innerHTML=sisaText(Number(el.dataset.until)-Date.now()));
@@ -1495,8 +1505,8 @@ function renderAccount(){
 }
 
 /* ---------- Siswa & ujian ---------- */
-async function loadStudent(){
-  const [d,results]=await Promise.all([call('apiStudentHome',state.token),call('apiStudentResults',state.token)]);
+async function loadStudent(pre){
+  const [d,results]=(pre&&pre.home)?[pre.home,pre.results]:await Promise.all([call('apiStudentHome',state.token),call('apiStudentResults',state.token)]);
   const p=d.profile||{},jad=d.jadwal||[],res=results||[];
   $('studentName').textContent=p.nama;
   const av=$('studentAvatar');if(av)av.textContent=String(p.nama||'S').trim().charAt(0).toUpperCase();
