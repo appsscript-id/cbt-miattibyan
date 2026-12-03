@@ -1545,23 +1545,82 @@ async function cetakSoal(){
       <div><label>Kelas (boleh dikosongkan)</label><input name="kelas" placeholder="Contoh: 6"></div>
       <div><label>Hari / Tanggal (boleh dikosongkan)</label><input name="tanggal" type="date"></div>
       <div><label>Lama pengerjaan, menit</label><input name="durasi" type="number" min="1" max="600"></div>
-      <div class="form-actions wide"><button class="btn primary">Cetak / Simpan PDF</button></div>
-      <p class="tiny muted wide" style="margin:0">Untuk menyimpan sebagai PDF, pilih tujuan <b>Simpan sebagai PDF</b> di jendela cetak.</p></form>`);
+      <div class="form-actions wide"><button class="btn primary">🖨 Cetak</button><button type="button" class="btn light" id="cetakPdf">⬇ Simpan PDF</button></div>
+      <p class="tiny muted wide" style="margin:0">Simpan PDF langsung membuat file PDF (ukuran A4) tanpa membuka jendela cetak.</p></form>`);
     const F=$('cetakForm'),E=F.elements;
     const paketDipilih=()=>E.sumber.value.startsWith('P:')?paket.find(p=>p.PaketID===E.sumber.value.slice(2)):null;
     const isi=()=>{const p=paketDipilih();E.judul.value=p?p.NamaPaket:'';E.durasi.value=p?p.DurasiMenit||'':''};
     E.sumber.onchange=isi;isi();
-    F.onsubmit=e=>{
-      e.preventDefault();
+    const siapkan=()=>{
       const p=paketDipilih(),v=E.sumber.value;
       const list=v==='CENTANG'?dicentang:p?soalPaket(p,aktif):aktif.filter(q=>q.MataPelajaran===v.slice(2));
-      if(!list.length){toast('Tidak ada soal aktif untuk pilihan ini.');return}
+      if(!list.length){toast('Tidak ada soal aktif untuk pilihan ini.');return null}
       const info={judul:E.judul.value.trim(),kelas:E.kelas.value.trim(),tanggal:E.tanggal.value,durasi:E.durasi.value.trim()};
       const mp=[...new Set(list.map(q=>q.MataPelajaran))].join(', ');
+      return {html:naskahHtml(kelompokBacaan(list),d,mp,info),nama:['Soal',mp,info.judul,info.kelas].filter(Boolean).join(' ')};
+    };
+    F.onsubmit=e=>{
+      e.preventDefault();
+      const n=siapkan();if(!n)return;
       closeModal();
-      printHtmlA4(naskahHtml(kelompokBacaan(list),d,mp,info),true,['Soal',mp,info.judul,info.kelas].filter(Boolean).join(' '),true);
+      printHtmlA4(n.html,true,n.nama,true);
+    };
+    $('cetakPdf').onclick=()=>{
+      const n=siapkan();if(!n)return;
+      closeModal();
+      simpanNaskahPdf(n.html,n.nama);
     };
   }catch(e){toast(e.message)}
+}
+/* ---------- Simpan naskah soal langsung sebagai file PDF (A4, tanpa dialog cetak) ---------- */
+function kxMuatH2C(){
+  if(window.html2canvas)return Promise.resolve();
+  return new Promise((ok,gagal)=>{
+    const sc=document.createElement('script');
+    sc.src='https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+    sc.onload=()=>window.html2canvas?ok():gagal(new Error('Pustaka PDF tidak termuat.'));
+    sc.onerror=()=>gagal(new Error('Pustaka PDF gagal diunduh. Periksa koneksi internet.'));
+    document.head.appendChild(sc);
+  });
+}
+async function simpanNaskahPdf(html,nama){
+  toast('Menyiapkan PDF...');
+  let stage=null;
+  try{
+    await kxMuatH2C();
+    const PX=96/25.4,CW=180,MT=15,MB=18,H=(297-MT-MB)*PX;           /* lebar isi 180 mm, tinggi isi 264 mm */
+    stage=document.createElement('div');stage.id='pdfStage';
+    stage.style.cssText='position:absolute;left:-10000px;top:0;width:'+CW+'mm;background:#fff;color:#000';
+    stage.innerHTML=html;document.body.appendChild(stage);
+    if(window.renderMathInElement){try{renderMathInElement(stage,MATH_OPT)}catch(e){}}
+    await Promise.all([...stage.querySelectorAll('img')].map(i=>i.complete?1:new Promise(r=>{i.onload=i.onerror=r;setTimeout(r,4000)})));
+    if(document.fonts&&document.fonts.ready){try{await document.fonts.ready}catch(e){}}
+    const root=stage.firstElementChild||stage,total=Math.ceil(stage.scrollHeight),top0=stage.getBoundingClientRect().top;
+    /* titik potong halaman: blok soal tidak dipotong di tengah, kecuali satu blok lebih tinggi dari satu halaman */
+    const starts=[0];let cur=0;
+    [...root.children].forEach(b=>{
+      const r=b.getBoundingClientRect(),t=r.top-top0,bt=r.bottom-top0;
+      if(bt-cur>H){
+        if(t>cur+1){cur=t;starts.push(cur)}
+        while(bt-cur>H){cur+=H;starts.push(cur)}
+      }
+    });
+    const w=Math.round(CW*PX),scale=Math.max(1,Math.min(2,Math.sqrt(16e6/(w*total)),15000/total));
+    const big=await html2canvas(stage,{scale,useCORS:true,backgroundColor:'#ffffff',logging:false,imageTimeout:8000,scrollX:0,scrollY:0,
+      onclone:d=>{const x=d.getElementById('pdfStage');if(x){x.style.left='0';x.style.top='0'}}});
+    const pages=starts.map((st,i)=>{
+      const h=Math.min(H,(i+1<starts.length?starts[i+1]:total)-st);
+      if(h<2)return null;
+      const c=document.createElement('canvas');c.width=big.width;c.height=Math.max(1,Math.round(h*scale));
+      const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
+      g.drawImage(big,0,Math.round(st*scale),big.width,c.height,0,0,c.width,c.height);
+      return {w:210,h:297,imgs:[{c,x:15,y:MT,w:CW,h:h/PX}]};
+    }).filter(Boolean);
+    const berkas=String(nama||'Soal').replace(/[\\\/:*?"<>|]+/g,' ').trim().replace(/\s+/g,'_').slice(0,90)||'Soal';
+    kxSave(kxPdf(pages),berkas+'.pdf');
+    toast('PDF tersimpan ('+pages.length+' halaman).');
+  }catch(e){toast('Gagal membuat PDF: '+e.message)}
+  finally{if(stage&&stage.parentNode)stage.remove()}
 }
 /* Pilihan soal mengikuti pengaturan paket (sama dengan server), tetapi tanpa diacak */
 function soalPaket(p,aktif){

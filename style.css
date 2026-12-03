@@ -1217,14 +1217,14 @@ html[data-theme="violet"] .sd-exam,html[data-theme="violet"] .sd-empty{border-ra
   .form-actions:has(#bkNow) .btn{width:100%;min-height:46px}
 }
 
-/* ===== Naskah soal untuk ujian kertas: hitam putih (v1.8.21) ===== */
+/* ===== Naskah soal untuk ujian kertas: hitam putih (v1.8.22) ===== */
 .ls{font:11.5pt/1.45 "Times New Roman",Times,serif;color:#000}
 .ls-kop{text-align:center;padding-bottom:8px;border-bottom:3px double #000}
 .ls-kop b{font-size:15pt}
-.ls-judul{text-align:center;margin:10px 0}
+.ls-judul{text-align:center;margin:8px 0 6px}
 .ls-judul>b{text-decoration:underline;font-size:13pt}
-.ls-id{margin:0 0 12px;padding-bottom:10px;border-bottom:1px solid #000}
-.ls-isi{display:grid;grid-template-columns:38mm 4mm 90mm;line-height:1.8}
+.ls-id{margin:0 0 10px;padding-bottom:6px;border-bottom:1px solid #000}
+.ls-isi{display:grid;grid-template-columns:31mm 4mm 90mm;line-height:1.5}
 .ls-satu{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;margin-bottom:2px}
 .ls-satu>b{white-space:nowrap}
 .ls-satu>span{white-space:pre-wrap}
