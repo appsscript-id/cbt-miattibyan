@@ -1205,3 +1205,14 @@ html[data-theme="violet"] .sd-exam,html[data-theme="violet"] .sd-empty{border-ra
 .data-table .actions .btn[data-act="regentoken"],.data-table .actions .btn[data-act="resetpw"]{min-width:86px}
 .data-table .actions .btn[data-act="status"]{min-width:96px}   /* "Aktifkan" dan "Nonaktifkan" selebar */
 .data-table td:has(>.actions){width:1%}                        /* kolom Aksi selebar tombolnya saja */
+
+/* ===== Satu judul per halaman admin: cukup judul di bilah atas (v1.8.18) ===== */
+#adminContent .page-head h3{display:none}
+#adminContent .page-head p{margin:0}
+
+/* ===== Tombol selebar layar di HP (v1.8.18) ===== */
+@media(max-width:760px){
+  .sticky-actions .btn{flex:1;min-height:46px}
+  .form-actions:has(#bkNow){flex-direction:column}
+  .form-actions:has(#bkNow) .btn{width:100%;min-height:46px}
+}
