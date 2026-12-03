@@ -612,10 +612,10 @@ async function ensureAdminKeys(keys){
   return state.adminData||{};
 }
 /* ---------- Berita acara pelaksanaan ujian (cetak) ---------- */
-function printHtmlA4(html,withMath,fileName){
+function printHtmlA4(html,withMath,fileName,tanpaNomor){
   const pa=$('printArea');pa.innerHTML=html;if(withMath)math(pa);
   let ps=$('pageSizeStyle');if(!ps){ps=document.createElement('style');ps.id='pageSizeStyle';document.head.appendChild(ps)}
-  ps.textContent='@media print{@page{size:A4 portrait;margin:15mm 15mm 18mm;@bottom-center{content:"Halaman " counter(page) " dari " counter(pages);font:9pt Arial,sans-serif;color:#667}}}';
+  ps.textContent=tanpaNomor?'@media print{@page{size:A4 portrait;margin:15mm 15mm 18mm}}':'@media print{@page{size:A4 portrait;margin:15mm 15mm 18mm;@bottom-center{content:"Halaman " counter(page) " dari " counter(pages);font:9pt Arial,sans-serif;color:#667}}}';
   const imgs=[...pa.querySelectorAll('img')];
   /* judul dokumen = nama file bawaan saat "Simpan sebagai PDF" */
   const judulAsal=document.title;
@@ -1559,7 +1559,7 @@ async function cetakSoal(){
       const info={judul:E.judul.value.trim(),kelas:E.kelas.value.trim(),tanggal:E.tanggal.value,durasi:E.durasi.value.trim()};
       const mp=[...new Set(list.map(q=>q.MataPelajaran))].join(', ');
       closeModal();
-      printHtmlA4(naskahHtml(kelompokBacaan(list),d,mp,info),true,['Soal',mp,info.judul,info.kelas].filter(Boolean).join(' '));
+      printHtmlA4(naskahHtml(kelompokBacaan(list),d,mp,info),true,['Soal',mp,info.judul,info.kelas].filter(Boolean).join(' '),true);
     };
   }catch(e){toast(e.message)}
 }
@@ -1589,7 +1589,7 @@ function kelompokBacaan(list){
 function naskahHtml(list,d,mapel,info){
   const S=state.sekolah||{},gbr=(u,c)=>String(u||'').trim()?`<img class="${c}" src="${esc(driveUrl(u))}" alt="">`:'';
   const tgl=info.tanggal?new Date(info.tanggal+'T00:00:00').toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'}):'';
-  const isian=(l,v)=>`<div class="ls-isi"><span>${l}</span><span>:</span><span${v?'':' class="ls-kosong"'}>${esc(v)}</span></div>`;
+  const isian=(l,v)=>`<div class="ls-isi"><span>${l}</span><span>:</span><span>${esc(v)}</span></div>`;
   let bacaan='';
   const butir=list.map((q,i)=>{
     const tipe=q.TipeSoal||'PG';
@@ -1604,8 +1604,14 @@ function naskahHtml(list,d,mapel,info){
       jawab=`<div class="ls-ops${pendek?' dua':''}"${pendek?` style="grid-template-rows:repeat(${Math.ceil(ops.length/2)},auto)"`:''}>${ops.map((o,k)=>`<div class="ls-op"><span>${String.fromCharCode(97+k)}.</span><span>${esc(o.TeksOpsi)}${gbr(o.GambarURL,'ls-gopsi')}</span></div>`).join('')}</div>`;
     }
     const petunjuk=tipe==='PGK'?'(Jawaban benar lebih dari satu.)':tipe==='BS'?'(Lingkari Benar atau Salah.)':'';
-    return `<div class="ls-blok">${st?`<div class="ls-bacaan"><b>Bacaan: ${esc(st.Judul)}</b><div>${esc(st.Teks)}</div>${gbr(st.GambarURL,'ls-gbr')}</div>`:''}
-      <div class="ls-soal"><span>${i+1}.</span><div><div class="ls-tanya">${esc(q.Pertanyaan)}</div>${petunjuk?`<i class="ls-petunjuk">${petunjuk}</i>`:''}${gbr(q.GambarURL,'ls-gbr')}${jawab}</div></div></div>`;
+    let atas='',sebaris='';
+    if(st){
+      const jd=String(st.Judul||'').trim(),tk=String(st.Teks||'').trim(),jl=/^bacaan\b/i.test(jd)?jd:'Bacaan: '+jd,satu=tk&&tk.length<=60&&!/\n/.test(tk)&&!String(st.GambarURL||'').trim();
+      if(satu)sebaris=`<div class="ls-bacaan ls-satu"><b>${esc(jl)}</b> <span>${esc(tk)}</span></div>`;
+      else atas=`<div class="ls-bacaan"><b>${esc(jl)}</b><div>${esc(tk)}</div>${gbr(st.GambarURL,'ls-gbr')}</div>`;
+    }
+    return `<div class="ls-blok">${atas}
+      <div class="ls-soal"><span>${i+1}.</span><div>${sebaris}<div class="ls-tanya">${esc(q.Pertanyaan)}</div>${petunjuk?`<i class="ls-petunjuk">${petunjuk}</i>`:''}${gbr(q.GambarURL,'ls-gbr')}${jawab}</div></div></div>`;
   }).join('');
   return `<div class="ls">
     <div class="ls-kop">${S.namaSekolah?`<b>${esc(S.namaSekolah.toUpperCase())}</b>`:''}${S.tahunAjaran?`<div>Tahun Ajaran ${esc(S.tahunAjaran)}</div>`:''}</div>
