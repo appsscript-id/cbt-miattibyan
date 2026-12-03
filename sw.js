@@ -3,10 +3,10 @@
    - Pustaka CDN & font: dari cache dulu, diperbarui di belakang layar
    - Panggilan API (Apps Script / script.google.com) TIDAK PERNAH disimpan atau dicegat.
    Naikkan VERSI setiap kali file aplikasi diganti. */
-const VERSI = 'cbt-v1.8.15';
+const VERSI = 'cbt-v1.8.16';
 const SHELL = VERSI + '-shell';
 const CDN = VERSI + '-cdn';
-const ASET = ['./', 'index.html', 'style.css?v=1.8.15', 'app.js?v=1.8.15', 'pdf-hasil.js?v=1.8.15', 'pwa.js', 'manifest.webmanifest',
+const ASET = ['./', 'index.html', 'style.css?v=1.8.16', 'app.js?v=1.8.16', 'pdf-hasil.js?v=1.8.16', 'pwa.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-64.png'];
 const HOST_CDN = ['cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
