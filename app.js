@@ -769,7 +769,13 @@ function pageHead(title,desc,button=''){return `<div class="page-head"><div><h3>
 /* ---------- Daftar dengan pencarian & halaman ---------- */
 const LISTS={};
 const SEL={soal:new Set()};   // pilihan massal (kotak centang) per daftar
-function listFiltered(key){const D=LISTS[key],L=state.list[key],q=L.q.trim().toLowerCase();return q?D.items.filter(it=>D.textFn(it).toLowerCase().includes(q)):D.items}
+function listFiltered(key){
+  const D=LISTS[key],L=state.list[key],q=L.q.trim().toLowerCase();
+  let a=q?D.items.filter(it=>D.textFn(it).toLowerCase().includes(q)):D.items;
+  if(D.pred)a=a.filter(it=>D.pred(it,L));
+  if(D.sortFn)a=D.sortFn(a,L);
+  return a;
+}
 function bulkBarHtml(key){
   const n=SEL[key].size,dis=n?'':' disabled',a=`data-act="bulk" data-k="${key}"`;
   return `<div class="bulk-bar" id="bulk_${key}"><span class="bulk-count"><b>${n}</b> dipilih</span><button type="button" class="btn light mini" ${a} data-b="selall">Pilih semua hasil (${listFiltered(key).length})</button><button type="button" class="btn light mini" ${a} data-b="clear"${dis}>Kosongkan</button><button type="button" class="btn light mini" ${a} data-b="on"${dis}>Aktifkan terpilih</button><button type="button" class="btn light mini" ${a} data-b="off"${dis}>Nonaktifkan terpilih</button><button type="button" class="btn danger mini" ${a} data-b="del"${dis}>Hapus terpilih</button></div>`;
@@ -780,19 +786,21 @@ function updateBulk(key){
   const boxes=[...bb.querySelectorAll('input[data-sel]')],all=bb.querySelector('input[data-selall]');
   if(all){all.checked=boxes.length>0&&boxes.every(x=>x.checked);all.indeterminate=!all.checked&&boxes.some(x=>x.checked)}
 }
-function listPanel(key,title,headers,items,textFn,rowFn){
-  LISTS[key]={title,headers,items,textFn,rowFn};
+function listPanel(key,title,headers,items,textFn,rowFn,opts){
+  opts=opts||{};
+  LISTS[key]={title,headers,items,textFn,rowFn,pred:opts.pred,sortFn:opts.sortFn,isFilt:opts.isFilt,afterPaint:opts.afterPaint};
   const L=state.list[key]=state.list[key]||{q:'',p:1};
-  return `<div class="panel table-panel"><div class="list-head"><h3 id="lt_${key}"></h3><input class="search" data-search="${key}" placeholder="Cari..." value="${esc(L.q)}"></div><div id="lb_${key}"></div></div>`;
+  return `<div class="panel table-panel"><div class="list-head"><h3 id="lt_${key}"></h3><input class="search" data-search="${key}" placeholder="Cari..." value="${esc(L.q)}"></div>${opts.filterHtml||''}<div id="lb_${key}"></div></div>`;
 }
 function paintList(key){
   const D=LISTS[key],L=state.list[key],tt=$('lt_'+key),bb=$('lb_'+key);if(!D||!tt||!bb)return;
-  const q=L.q.trim().toLowerCase(),f=q?D.items.filter(it=>D.textFn(it).toLowerCase().includes(q)):D.items;
+  const q=L.q.trim().toLowerCase(),f=listFiltered(key),aktif=!!q||!!(D.isFilt&&D.isFilt(L));
   const per=25,pages=Math.max(1,Math.ceil(f.length/per));if(L.p>pages)L.p=pages;if(L.p<1)L.p=1;
-  tt.textContent=D.title+' ('+f.length+(q?' dari '+D.items.length:'')+')';
+  tt.textContent=D.title+' ('+f.length+(aktif?' dari '+D.items.length:'')+')';
   const pager=pages>1?`<div class="pager"><button class="btn light small-btn" data-lk="${key}" data-go="${L.p-1}" ${L.p<=1?'disabled':''}>‹ Sebelumnya</button><span class="muted tiny">Halaman ${L.p} dari ${pages}</span><button class="btn light small-btn" data-lk="${key}" data-go="${L.p+1}" ${L.p>=pages?'disabled':''}>Berikutnya ›</button></div>`:'';
   bb.innerHTML=(SEL[key]?bulkBarHtml(key):'')+table(D.headers,f.slice((L.p-1)*per,L.p*per).map(D.rowFn))+pager;math(bb);
   if(SEL[key])updateBulk(key);
+  if(D.afterPaint)D.afterPaint();
 }
 function actBtns(t,id,status,extra=''){
   const off=String(status)==='NONAKTIF',a=`data-t="${t}" data-id="${esc(id)}"`;
@@ -810,9 +818,94 @@ const TBL={
 function formTitle(t,label){return state.edit[t]?`Edit ${label}`:`Tambah ${label}`}
 function cancelBtn(t){return state.edit[t]?`<button type="button" class="btn light" data-act="cancel" data-t="${t}">Batal edit</button>`:''}
 
+/* ---------- Filter tambahan Bank Soal ---------- */
+const SOAL_F0={mapel:'',tipe:'',level:'',status:'',sumber:'',d1:'',d2:'',qd:'',sort:'new',gambar:0,bacaan:0,nopemb:0};
+const BLN=['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
+function fS(){const L=state.list.soal=state.list.soal||{q:'',p:1};return L.f=L.f||{...SOAL_F0}}
+function ymd(v){if(!v)return '';const d=new Date(v);if(isNaN(d))return '';return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function tglID(y){const p=String(y||'').split('-');return p.length===3?(+p[2])+' '+BLN[+p[1]-1]+' '+p[0]:'-'}
+function srcSoal(q){return q.SumberSoal==='IMPORT'?'imp':q.SumberSoal==='MANUAL'?'manual':'lama'}
+function soalIsFilt(L){const f=L.f||{};return !!(f.mapel||f.tipe||f.level||f.status||f.sumber||f.d1||f.d2||f.gambar||f.bacaan||f.nopemb)}
+function soalPred(q,L){
+  const f=L.f||SOAL_F0,s=srcSoal(q),y=ymd(q.DibuatPada);
+  if(f.mapel&&q.MataPelajaran!==f.mapel)return false;
+  if(f.tipe&&(q.TipeSoal||'PG')!==f.tipe)return false;
+  if(f.level&&(q.TingkatKesulitan||'Sedang')!==f.level)return false;
+  if(f.status&&String(q.Status||'AKTIF')!==f.status)return false;
+  if(f.sumber){if(f.sumber.indexOf('b:')===0){if(q.BatchImport!==f.sumber.slice(2))return false}else if(s!==f.sumber)return false}
+  if(f.d1&&(!y||y<f.d1))return false;
+  if(f.d2&&(!y||y>f.d2))return false;
+  if(f.gambar&&!String(q.GambarURL||'').trim())return false;
+  if(f.bacaan&&!q.StimulusID)return false;
+  if(f.nopemb&&String(q.Pembahasan||'').trim())return false;
+  return true;
+}
+function soalSort(a,L){
+  const k=(L.f||SOAL_F0).sort,b=a.slice(),t=x=>String(x||'');
+  if(k==='az')return b.sort((x,y)=>t(x.Pertanyaan).localeCompare(t(y.Pertanyaan)));
+  if(k==='old')return b.sort((x,y)=>t(x.DibuatPada).localeCompare(t(y.DibuatPada)));
+  if(k==='mod')return b.sort((x,y)=>t(y.DiubahPada||y.DibuatPada).localeCompare(t(x.DiubahPada||x.DibuatPada)));
+  return b.sort((x,y)=>t(y.DibuatPada).localeCompare(t(x.DibuatPada)));
+}
+function soalFilterHtml(items){
+  const f=fS(),mp=[...new Set(items.map(q=>q.MataPelajaran).filter(Boolean))].sort(),bt={};
+  items.forEach(q=>{if(q.SumberSoal==='IMPORT'&&q.BatchImport){const b=bt[q.BatchImport]=bt[q.BatchImport]||{id:q.BatchImport,n:0,t:''};b.n++;const y=ymd(q.DibuatPada);if(y&&(!b.t||y<b.t))b.t=y}});
+  const bs=Object.values(bt).sort((a,b)=>b.t.localeCompare(a.t)||b.id.localeCompare(a.id));
+  const sel=(k,lbl,o)=>`<div><label>${lbl}</label><select data-flt="${k}">${o}</select></div>`;
+  const baru='<span class="sf-new">baru</span>';
+  return `<div class="sf">
+    <div class="sf-grid">
+      ${sel('mapel','Mata pelajaran',opt('','Semua',!f.mapel)+mp.map(m=>opt(m,m,f.mapel===m)).join(''))}
+      ${sel('tipe','Tipe soal',opt('','Semua',!f.tipe)+['PG','PGK','BS'].map(m=>opt(m,m,f.tipe===m)).join(''))}
+      ${sel('level','Tingkat kesulitan',opt('','Semua',!f.level)+['Mudah','Sedang','Sulit'].map(m=>opt(m,m,f.level===m)).join(''))}
+      ${sel('status','Status',opt('','Semua',!f.status)+opt('AKTIF','Aktif',f.status==='AKTIF')+opt('NONAKTIF','Nonaktif',f.status==='NONAKTIF'))}
+    </div>
+    <div class="sf-grid r2">
+      ${sel('sumber','Sumber soal'+baru,opt('','Semua',!f.sumber)+opt('manual','Dibuat manual',f.sumber==='manual')+opt('imp','Semua hasil import',f.sumber==='imp')+bs.map(b=>opt('b:'+b.id,'Import '+tglID(b.t)+' ('+b.n+' soal)',f.sumber==='b:'+b.id)).join('')+opt('lama','Data lama (sumber tidak tercatat)',f.sumber==='lama'))}
+      <div><label>Dibuat dari${baru}</label><input type="date" data-flt="d1" value="${esc(f.d1)}"></div>
+      <div><label>Dibuat sampai</label><input type="date" data-flt="d2" value="${esc(f.d2)}"></div>
+      ${sel('sort','Urutkan'+baru,opt('new','Terbaru dibuat',f.sort==='new')+opt('old','Terlama dibuat',f.sort==='old')+opt('mod','Terakhir diubah',f.sort==='mod')+opt('az','Pertanyaan A–Z',f.sort==='az'))}
+    </div>
+    <div class="sf-quick"><span class="t">Cepat</span>
+      <button type="button" class="sf-chip" data-fq="0">Hari ini</button><button type="button" class="sf-chip" data-fq="7">7 hari terakhir</button><button type="button" class="sf-chip" data-fq="30">30 hari terakhir</button>
+      <span class="sf-sep"></span>
+      <button type="button" class="sf-chip" data-fk="gambar">Ada gambar</button><button type="button" class="sf-chip" data-fk="bacaan">Ada bacaan</button><button type="button" class="sf-chip" data-fk="nopemb">Belum ada pembahasan</button>
+    </div>
+    <div class="sf-act" id="sfAct"></div></div>`;
+}
+function paintSoalAct(){
+  const box=$('sfAct');if(!box)return;
+  const f=fS(),c=[],add=(k,t)=>c.push(`<button type="button" class="sf-chip on x" data-frm="${k}">${esc(t)}</button>`);
+  const so=document.querySelector('[data-flt="sumber"]');
+  if(f.mapel)add('mapel','Mapel: '+f.mapel);
+  if(f.tipe)add('tipe','Tipe: '+f.tipe);
+  if(f.level)add('level','Tingkat: '+f.level);
+  if(f.status)add('status','Status: '+(f.status==='AKTIF'?'Aktif':'Nonaktif'));
+  if(f.sumber)add('sumber','Sumber: '+(so&&so.selectedIndex>=0?so.options[so.selectedIndex].text:f.sumber));
+  if(f.d1||f.d2)add('tgl','Dibuat: '+(f.d1?tglID(f.d1):'…')+' – '+(f.d2?tglID(f.d2):'…'));
+  if(f.gambar)add('gambar','Ada gambar');
+  if(f.bacaan)add('bacaan','Ada bacaan');
+  if(f.nopemb)add('nopemb','Belum ada pembahasan');
+  box.innerHTML=c.length?c.join('')+'<button type="button" class="sf-chip" data-freset="1">Reset semua</button>':'<span class="muted tiny">Belum ada filter aktif.</span>';
+  document.querySelectorAll('[data-fk]').forEach(x=>x.classList.toggle('on',!!f[x.dataset.fk]));
+  document.querySelectorAll('[data-fq]').forEach(x=>x.classList.toggle('on',f.qd===x.dataset.fq));
+}
+function syncFlt(){const f=fS();document.querySelectorAll('[data-flt]').forEach(e=>{e.value=f[e.dataset.flt]||''})}
+function setFlt(k,v){const f=fS();f[k]=v;if(k==='d1'||k==='d2')f.qd='';state.list.soal.p=1;paintList('soal')}
+$('adminContent').addEventListener('click',e=>{
+  const b=e.target.closest('[data-fq],[data-fk],[data-frm],[data-freset]');if(!b||!$('sfAct'))return;
+  const f=fS(),d=b.dataset;
+  if(d.fq!==undefined){const x=new Date();x.setDate(x.getDate()-Number(d.fq));f.d1=ymd(x);f.d2=ymd(new Date());f.qd=d.fq}
+  else if(d.fk)f[d.fk]=f[d.fk]?0:1;
+  else if(d.frm){if(d.frm==='tgl'){f.d1='';f.d2='';f.qd=''}else f[d.frm]=SOAL_F0[d.frm]}
+  else if(d.freset){const so=f.sort;Object.assign(f,SOAL_F0);f.sort=so;state.list.soal.q='';const si=document.querySelector('[data-search="soal"]');if(si)si.value=''}
+  state.list.soal.p=1;syncFlt();paintList('soal');
+});
+
 $('adminContent').addEventListener('change',e=>{
   const t=e.target;if(!t.dataset)return;
-  if(t.dataset.sel){const k=t.dataset.sel;t.checked?SEL[k].add(t.value):SEL[k].delete(t.value);updateBulk(k)}
+  if(t.dataset.flt){setFlt(t.dataset.flt,t.value)}
+  else if(t.dataset.sel){const k=t.dataset.sel;t.checked?SEL[k].add(t.value):SEL[k].delete(t.value);updateBulk(k)}
   else if(t.dataset.selall){const k=t.dataset.selall,bb=$('lb_'+k);bb.querySelectorAll('input[data-sel]').forEach(x=>{x.checked=t.checked;t.checked?SEL[k].add(x.value):SEL[k].delete(x.value)});updateBulk(k)}
 });
 $('adminContent').addEventListener('input',e=>{const k=e.target.dataset&&e.target.dataset.search;if(k){state.list[k].q=e.target.value;state.list[k].p=1;paintList(k)}});
@@ -982,8 +1075,11 @@ function renderQuestions(){
     <div class="wide"><label>Pratinjau tampilan siswa</label><div id="qPreview" class="q-preview"></div></div>
     <div class="form-actions"><button class="btn primary">${ed?'Simpan perubahan':'Simpan soal'}</button>${cancelBtn('soal')}</div></form></div>`
   +questionImportPanel()
-  +listPanel('soal','Daftar soal',['<input type="checkbox" data-selall="soal" title="Pilih semua di halaman ini">','Mapel','Tipe','Materi','Pertanyaan','Status','Aksi'],d.soal,q=>[q.MataPelajaran,q.TipeSoal,q.Materi,q.Pertanyaan,stName(q.StimulusID)].join(' '),
-    q=>{const t=String(q.Pertanyaan||'');return [`<input type="checkbox" data-sel="soal" value="${esc(q.SoalID)}"${SEL.soal.has(String(q.SoalID))?' checked':''}>`,esc(q.MataPelajaran),esc(q.TipeSoal||'PG'),esc(q.Materi),(q.StimulusID?`<span class="pill info">📖 ${esc(stName(q.StimulusID)||'bacaan')}</span><br>`:'')+esc(t.length>110?t.slice(0,110)+'…':t),pillStatus(q.Status),actBtns('soal',q.SoalID,q.Status)]});
+  +listPanel('soal','Daftar soal',['<input type="checkbox" data-selall="soal" title="Pilih semua di halaman ini">','Mapel / materi','Pertanyaan','Tipe · tingkat','Dibuat','Sumber','Status','Aksi'],d.soal,q=>[q.MataPelajaran,q.TipeSoal,q.Materi,q.Pertanyaan,stName(q.StimulusID)].join(' '),
+    q=>{const t=String(q.Pertanyaan||''),tg=ymd(q.DibuatPada),sc=srcSoal(q),lencana=(q.GambarURL?'<span class="pill info">Gambar</span> ':'')+(q.StimulusID?`<span class="pill info">📖 ${esc(stName(q.StimulusID)||'bacaan')}</span>`:'');
+      const sm=sc==='imp'?`<span class="pill info">Import ${tg?esc(tglID(tg).replace(/ \d{4}$/,'')):''}</span>`:sc==='manual'?'<span class="pill grey">Manual</span>':'<span class="muted tiny">Data lama</span>';
+      return [`<input type="checkbox" data-sel="soal" value="${esc(q.SoalID)}"${SEL.soal.has(String(q.SoalID))?' checked':''}>`,`<div>${esc(q.MataPelajaran)}</div><div class="muted tiny">${esc(q.Materi)}</div>`,(lencana?lencana+'<br>':'')+esc(t.length>110?t.slice(0,110)+'…':t),esc(q.TipeSoal||'PG')+' · '+esc(q.TingkatKesulitan||'Sedang'),tg?esc(tglID(tg)):'-',sm,pillStatus(q.Status),actBtns('soal',q.SoalID,q.Status)]},
+    {filterHtml:soalFilterHtml(d.soal),pred:soalPred,sortFn:soalSort,isFilt:soalIsFilt,afterPaint:paintSoalAct});
   paintList('soal');
   const F=$('questionForm'),E=F.elements;
   const fillStim=()=>{const m=E.mapel.value,cur=E.stimulusId.value||v.StimulusID||'';E.stimulusId.innerHTML=opt('','- tanpa bacaan -',!cur)+d.stimulus.filter(s=>s.MataPelajaran===m&&(s.Status!=='NONAKTIF'||s.StimulusID===cur)).map(s=>opt(s.StimulusID,s.Judul,s.StimulusID===cur)).join('')};
@@ -1055,11 +1151,11 @@ function bindQuestionImport(){
   $('qImportMapel').onchange=()=>{if(state.qImportPrev)toast('Pilih file ulang agar mapel default diterapkan.')};
   go.onclick=async()=>{
     const items=state.qImportPrev;if(!items||!items.length)return;go.disabled=true;f.disabled=true;
-    const res={ok:0,bacaan:0,fail:[]},size=20;
+    const res={ok:0,bacaan:0,fail:[]},size=20,batch='IMP-'+new Date().toISOString().replace(/[^0-9]/g,'').slice(0,14);
     for(let i=0;i<items.length;i+=size){
       $('qImportInfo').innerHTML=`<div class="info-box">Mengimport... ${Math.min(i+size,items.length)} / ${items.length}<div class="progress"><span style="width:${Math.round(Math.min(i+size,items.length)/items.length*100)}%"></span></div></div>`;
       const chunk=items.slice(i,i+size);
-      try{const r=await call('apiImportQuestions',state.token,chunk);res.ok+=r.berhasil;res.bacaan+=r.bacaanBaru||0;r.results.forEach(x=>{if(!x.ok)res.fail.push(x)})}
+      try{const r=await call('apiImportQuestions',state.token,chunk,batch);res.ok+=r.berhasil;res.bacaan+=r.bacaanBaru||0;r.results.forEach(x=>{if(!x.ok)res.fail.push(x)})}
       catch(err){chunk.forEach(x=>res.fail.push({baris:x.baris,pertanyaan:String(x.pertanyaan||'').slice(0,60),error:err.message}))}
     }
     state.qImportPrev=null;state.qImportRes=res;toast(`Import selesai: ${res.ok} berhasil, ${res.fail.length} gagal`);adminPage('questions',true);
