@@ -292,7 +292,7 @@ function promptBox(title,html,placeholder='',okText='OK'){
 /* Pengaman: dialog bawaan browser apa pun dialihkan ke toast */
 window.alert=m=>{try{toast(String(m))}catch(e){}};
 /* ---------- Login / logout ---------- */
-$('loginForm').addEventListener('submit',async e=>{e.preventDefault();try{const r=await call('apiLogin',$('username').value,$('password').value,$('loginRole').value);state.token=r.token;state.profile=r.profile;saveSess();if(r.profile.role==='SISWA'){await loadStudent(r);}else{ $('adminName').textContent=r.profile.nama;$('adminAvatar').textContent=(r.profile.nama||'A').charAt(0).toUpperCase();show('adminView');await adminPage('dashboard');}}catch(err){toast(err.message)}});
+$('loginForm').addEventListener('submit',async e=>{e.preventDefault();try{const r=await call('apiLogin',$('username').value,$('password').value,$('loginRole').value);state.token=r.token;state.profile=r.profile;saveSess();if(r.profile.role==='SISWA'){await loadStudent(r);}else{ applyRoleUI();$('adminName').textContent=r.profile.nama;$('adminAvatar').textContent=(r.profile.nama||'A').charAt(0).toUpperCase();show('adminView');await adminPage('dashboard');}}catch(err){toast(err.message)}});
 $('adminLogout').onclick=logout;$('studentLogout').onclick=logout;
 $('studentPw').onclick=()=>openModal('Ganti password',`<form id="spwForm" class="form-grid one-col"><div><label>Password lama</label><input type="password" name="lama" required autocomplete="current-password"></div><div><label>Password baru (min. 6 karakter)</label><input type="password" name="baru" required minlength="6" autocomplete="new-password"></div><div><label>Ulangi password baru</label><input type="password" name="baru2" required minlength="6" autocomplete="new-password"></div><div class="form-actions"><button class="btn primary">Simpan password</button></div></form>`);
 async function logout(){try{await call('apiLogout',state.token)}catch(e){}clearSess();camStop();hbStop();state.token=null;state.profile=null;state.exam=null;state.dash=null;state.hasil=null;state.adminData=null;state.list={};SEL.soal.clear();state.edit={};state.importPrev=null;state.importRes=null;state.hasilFilter={jadwalId:'',kelasId:''};state.qImportPrev=null;state.qImportRes=null;state.pkg=null;state.kartu=null;state.lastActive=null;state.jrCache={};state.jrBusy={};state.jrErr={};state.jrStart={};state.navTicket=(state.navTicket||0)+1;state.dashBusy=0;closeModal();clearInterval(state.timer);clearInterval(state.dashTimer);guardStop();show('loginView');$('loginForm').reset()}
@@ -314,19 +314,20 @@ function ambilAdmin(keys){
   const need=keys.filter(k=>!(k in ad)),baru=need.filter(k=>!J[k]);
   if(baru.length){
     const p=call('apiGetAdminData',state.token,baru)
-      .then(r=>{if(!r)throw new Error('Data dari server kosong. Deploy ulang web app dengan versi baru.');Object.assign(ad,r)})
+      .then(r=>{if(!r)throw new Error('Data dari server kosong. Deploy ulang web app dengan versi baru.');Object.assign(ad,r);if(r.me&&isGuru()){state.profile.mapel=r.me.mapel||[];saveSess();applyRoleUI()}})
       .finally(()=>baru.forEach(k=>delete J[k]));
     baru.forEach(k=>J[k]=p);
   }
   return Promise.all(need.map(k=>J[k]));
 }
 async function adminPage(page,force){
+  if(isGuru()&&GURU_PAGES.indexOf(page)<0)page='dashboard';
   try{localStorage.setItem(SK_PAGE,page)}catch(e){}
   document.querySelectorAll('#adminView [data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));$('moreBtn').classList.toggle('active',!['dashboard','students','schedules','results'].includes(page));sheetMenu(false);window.scrollTo(0,0);
-  const names={dashboard:'Dashboard',students:'Data Siswa',classes:'Data Kelas',questions:'Bank Soal',stimulus:'Teks Bacaan',packages:'Paket Ujian',schedules:'Jadwal Ujian',results:'Hasil Ujian',cards:'Kartu Peserta',settings:'Pengaturan',account:'Akun Admin'};
+  const names={dashboard:'Dashboard',students:'Data Siswa',classes:'Data Kelas',questions:'Bank Soal',stimulus:'Teks Bacaan',packages:'Paket Ujian',schedules:'Jadwal Ujian',results:'Hasil Ujian',cards:'Kartu Peserta',settings:'Pengaturan',account:isGuru()?'Akun Saya':'Akun Admin',teachers:'Data Guru'};
   $('pageTitle').textContent=names[page]||'Dashboard';
   try{
-    const PD={dashboard:['siswa','kelas','jadwal','paket'],students:['siswa','kelas'],classes:['kelas'],questions:['soal','opsi','stimulus'],stimulus:['stimulus','soal'],packages:['paket','soal','stimulus'],schedules:['paket','jadwal'],results:['jadwal','kelas','siswa','paket'],cards:['kelas','siswa']};
+    const PD={dashboard:['siswa','kelas','jadwal','paket'],students:['siswa','kelas'],classes:['kelas'],questions:['soal','opsi','stimulus'],stimulus:['stimulus','soal'],packages:['paket','soal','stimulus'],schedules:['paket','jadwal'],results:['jadwal','kelas','siswa','paket'],cards:['kelas','siswa'],teachers:['soal','paket','stimulus']};
     const tk=state.navTicket=(state.navTicket||0)+1;clearInterval(state.dashTimer);
     if(force||!state.adminData)state.adminData={};
     if(page==='dashboard'&&!state.dash)$('adminContent').innerHTML='<div class="empty">Memuat data...</div>';
@@ -349,6 +350,7 @@ async function adminPage(page,force){
     if(page==='results')await loadResults(true);
     if(page==='account')renderAccount();
     if(page==='cards')renderCards();
+    if(page==='teachers')await renderTeachers(tk);
     if(page==='settings')await renderSettings(tk);
     if(page==='dashboard'&&tk===state.navTicket)ambilAdmin(['soal','opsi','stimulus']).catch(()=>{});   // siapkan Bank Soal di belakang layar
   }catch(e){toast(e.message)}
@@ -600,7 +602,7 @@ function paintQuick(d){
       ['violet',DASH_IC.chart,'Analisis soal','Statistik dan evaluasi butir soal','quickAnalisis()'],
       ['green',DASH_IC.print,'Cetak berita acara','Rekapitulasi pelaksanaan ujian','quickBA()'],
       ['amber',DASH_IC.download,'Ekspor hasil (Excel)','Unduh nilai seluruh peserta','quickExport()'],
-      ['rose',DASH_IC.card,'Kartu peserta','Cetak kartu login siswa',"adminPage('cards')"]];
+      ['rose',DASH_IC.card,'Kartu peserta','Cetak kartu login siswa',"adminPage('cards')"]].filter(q=>!isGuru()||q[4].indexOf('cards')<0);
     box.innerHTML=`<div class="panel dash-card dc-quick"><div class="dc-head"><span class="dc-ico bolt">${DASH_IC.bolt}</span><div class="dc-title"><h3>Aksi cepat</h3><p>Pintasan untuk tugas yang sering dipakai</p></div></div>${j?`<div class="dc-chip" title="${esc(j.NamaJadwal)}"><span>Jadwal dipilih</span><b>${esc(j.NamaJadwal)}</b></div>`:''}<div class="dc-tiles">${Q.map(q=>`<button type="button" class="dc-tile t-${q[0]}" onclick="${q[4]}"><i>${q[1]}</i><span><b>${q[2]}</b><small>${q[3]}</small></span><em>${DASH_IC.chev}</em></button>`).join('')}</div></div>`;
   }catch(e){
     console.error('paintQuick',e);
@@ -802,7 +804,8 @@ const TBL={
   soal:{key:'soal',id:'SoalID',page:'questions',name:r=>String(r.Pertanyaan).slice(0,50)},
   paket:{key:'paket',id:'PaketID',page:'packages',name:r=>r.NamaPaket},
   jadwal:{key:'jadwal',id:'JadwalID',page:'schedules',name:r=>r.NamaJadwal},
-  stimulus:{key:'stimulus',id:'StimulusID',page:'stimulus',name:r=>r.Judul}
+  stimulus:{key:'stimulus',id:'StimulusID',page:'stimulus',name:r=>r.Judul},
+  guru:{key:'guru',id:'id',page:'teachers',name:r=>r.nama}
 };
 function formTitle(t,label){return state.edit[t]?`Edit ${label}`:`Tambah ${label}`}
 function cancelBtn(t){return state.edit[t]?`<button type="button" class="btn light" data-act="cancel" data-t="${t}">Batal edit</button>`:''}
@@ -818,6 +821,7 @@ $('adminContent').addEventListener('click',async e=>{
   if(b.dataset.go!==undefined){state.list[b.dataset.lk].p=Number(b.dataset.go);paintList(b.dataset.lk);return}
   const act=b.dataset.act,t=b.dataset.t,id=b.dataset.id,T=TBL[t];
   try{
+    if(t==='guru'&&(act==='status'||act==='del')){await aksiGuru(act,id,b.dataset.to);return}
     if(act==='edit'){state.edit[t]=state.adminData[T.key].find(r=>String(r[T.id])===id)||null;await adminPage(T.page);window.scrollTo({top:0,behavior:'smooth'})}
     else if(act==='cancel'){state.edit[t]=null;await adminPage(TBL[t].page)}
     else if(act==='status'){
@@ -940,8 +944,8 @@ function renderClasses(){
 /* ---------- Bank soal ---------- */
 const MAPEL_DASAR=['Bahasa Indonesia','Matematika'],KODE=['A','B','C','D','E','F'],MAPEL_BARU='__baru';
 /** Daftar mapel: bawaan + semua mapel yang sudah ada di soal/paket/bacaan (mis. Fikih setelah diimpor). */
-function mapelList(){const d=state.adminData||{},s=new Set(MAPEL_DASAR);['soal','paket','stimulus'].forEach(k=>(d[k]||[]).forEach(x=>{const m=String(x.MataPelajaran||'').trim();if(m)s.add(m)}));return [...s]}
-function mapelOpts(sel){return mapelList().map(m=>opt(m,m,m===sel)).join('')+opt(MAPEL_BARU,'+ Mapel baru...',false)}
+function mapelList(){if(isGuru())return myMapel().slice();const d=state.adminData||{},s=new Set(MAPEL_DASAR);['soal','paket','stimulus'].forEach(k=>(d[k]||[]).forEach(x=>{const m=String(x.MataPelajaran||'').trim();if(m)s.add(m)}));return [...s]}
+function mapelOpts(sel){return mapelList().map(m=>opt(m,m,m===sel)).join('')+(isGuru()?'':opt(MAPEL_BARU,'+ Mapel baru...',false))}
 document.addEventListener('change',async e=>{
   const s=e.target;if(!s||s.tagName!=='SELECT'||s.value!==MAPEL_BARU)return;
   let n=(await promptBox('Mata pelajaran baru','Nama mata pelajaran baru (contoh: Fikih)','Nama mata pelajaran','Tambah')||'').replace(/\s+/g,' ').trim();
@@ -1768,8 +1772,54 @@ async function renderSettings(tk){
 }
 
 /* ---------- Akun admin ---------- */
+/* ---------- Peran guru: hanya mapel yang diampu ---------- */
+const GURU_PAGES=['dashboard','questions','stimulus','packages','schedules','results','account'];
+const isGuru=()=>!!(state.profile&&state.profile.role==='GURU');
+const myMapel=()=>(isGuru()&&Array.isArray(state.profile.mapel))?state.profile.mapel:[];
+function applyRoleUI(){
+  const g=isGuru();
+  document.querySelectorAll('#adminView [data-admin-only]').forEach(el=>el.classList.toggle('hidden',g));
+  const rl=$('adminRoleLabel');if(rl)rl.textContent=g?('Guru · '+(myMapel().join(', ')||'-')):'Administrator';
+}
+/* Halaman Data Guru (khusus admin) */
+async function renderTeachers(tk){
+  const ed=state.edit.guru,v=ed||{};
+  $('adminContent').innerHTML='<div class="empty">Memuat data guru...</div>';
+  let list;
+  try{list=await call('apiListGuru',state.token)}catch(e){toast(e.message);return}
+  if(tk!==undefined&&tk!==state.navTicket)return;
+  state.adminData.guru=list;
+  const pilih=new Set(v.mapel||[]),semua=mapelList();
+  pilih.forEach(m=>{if(semua.indexOf(m)<0)semua.push(m)});
+  const boxes=semua.map(m=>`<label class="chk"><input type="checkbox" name="mapel" value="${esc(m)}"${pilih.has(m)?' checked':''}><span>${esc(m)}</span></label>`).join('');
+  $('adminContent').innerHTML=pageHead('Data guru','Buat akun guru dan tentukan mata pelajaran yang diampu. Guru hanya dapat mengelola soal, paket, jadwal, token, dan hasil ujian untuk mapelnya.')
+  +`<div class="panel form-panel"><h3>${formTitle('guru','guru')}</h3><form id="guruForm" class="form-grid"><div><label>Nama guru *</label><input name="nama" required value="${esc(v.nama||'')}"></div><div><label>Username *</label><input name="username" required autocomplete="off" value="${esc(v.username||'')}"></div><div class="wide"><label>${ed?'Password baru (kosongkan bila tidak diubah)':'Password awal * (min. 6 karakter)'}</label><input name="password" type="text" autocomplete="new-password" minlength="6"${ed?'':' required'}></div><div class="wide"><label>Mata pelajaran yang diampu *</label><div class="chk-list">${boxes}</div><input id="guruMapelBaru" placeholder="Mapel lain (pisahkan dengan koma), contoh: Fikih, Akidah Akhlak" style="margin-top:8px"></div><div class="form-actions"><button class="btn primary">${ed?'Simpan perubahan':'Simpan guru'}</button>${cancelBtn('guru')}</div></form></div>`
+  +listPanel('guru','Daftar guru',['Nama','Username','Mata Pelajaran','Status','Aksi'],list,g=>[g.nama,g.username,g.mapel.join(' ')].join(' '),
+    g=>[esc(g.nama),`<span class="k-mono">${esc(g.username)}</span>`,g.mapel.map(m=>`<span class="pill">${esc(m)}</span>`).join(' '),pillStatus(g.status),actBtns('guru',g.id,g.status)]);
+  paintList('guru');
+  $('guruForm').onsubmit=async e=>{
+    e.preventDefault();
+    const f=e.target,mapel=[...f.querySelectorAll('input[name=mapel]:checked')].map(x=>x.value);
+    String($('guruMapelBaru').value).split(',').map(x=>x.trim()).filter(Boolean).forEach(m=>mapel.push(m));
+    const x={nama:f.nama.value,username:f.username.value,password:f.password.value,mapel};
+    if(ed){x.id=ed.id;x.status=ed.status}
+    try{await call('apiSaveGuru',state.token,x);toast(ed?'Perubahan tersimpan':'Guru tersimpan');state.edit.guru=null;adminPage('teachers',true)}catch(err){toast(err.message)}
+  };
+}
+async function aksiGuru(act,id,to){
+  const rec=(state.adminData.guru||[]).find(g=>String(g.id)===String(id));if(!rec)return;
+  if(act==='status'){
+    if(to==='NONAKTIF'&&!await confirmBox('Nonaktifkan guru',`Nonaktifkan akun <b>${esc(rec.nama)}</b>? Guru tidak bisa masuk lagi sampai diaktifkan kembali.`,'Nonaktifkan',true))return;
+    await call('apiSaveGuru',state.token,{id:rec.id,nama:rec.nama,username:rec.username,mapel:rec.mapel,status:to});
+    toast(to==='AKTIF'?'Akun guru diaktifkan':'Akun guru dinonaktifkan');
+  }else{
+    if(!await confirmBox('Hapus akun guru',`Hapus permanen akun <b>${esc(rec.nama)}</b>? Soal dan paket buatannya tidak ikut terhapus.`,'Hapus',true))return;
+    await call('apiDeleteGuru',state.token,rec.id);toast('Akun guru dihapus');
+  }
+  await adminPage('teachers',true);
+}
 function renderAccount(){
-  $('adminContent').innerHTML=pageHead('Akun administrator','Ganti password akun yang sedang digunakan.')
+  $('adminContent').innerHTML=pageHead(isGuru()?'Akun saya':'Akun administrator','Ganti password akun yang sedang digunakan.')
   +`<div class="panel form-panel"><h3>Ganti password</h3><form id="pwForm" class="form-grid"><div class="wide"><label>Password lama *</label><input type="password" name="lama" required autocomplete="current-password"></div><div><label>Password baru * (min. 6 karakter)</label><input type="password" name="baru" required minlength="6" autocomplete="new-password"></div><div><label>Ulangi password baru *</label><input type="password" name="baru2" required minlength="6" autocomplete="new-password"></div><div class="form-actions"><button class="btn primary">Simpan password</button></div></form></div>`;
   $('pwForm').onsubmit=async e=>{e.preventDefault();const x=Object.fromEntries(new FormData(e.target));if(x.baru!==x.baru2){toast('Password baru dan pengulangannya tidak sama.');return}try{await call('apiChangeAdminPassword',state.token,x.lama,x.baru);toast('Password berhasil diganti');e.target.reset()}catch(err){toast(err.message)}};
 }
@@ -2056,7 +2106,7 @@ window.addEventListener('blur',()=>{setTimeout(()=>{if(!document.hidden&&!docume
       }
       await loadStudent();
     }else{
-      $('adminName').textContent=sv.profile.nama||'Administrator';
+      applyRoleUI();$('adminName').textContent=sv.profile.nama||'Administrator';
       $('adminAvatar').textContent=(sv.profile.nama||'A').charAt(0).toUpperCase();
       show('adminView');
       let pg='dashboard';try{pg=localStorage.getItem(SK_PAGE)||'dashboard'}catch(e){}

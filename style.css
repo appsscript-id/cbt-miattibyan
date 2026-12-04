@@ -1217,7 +1217,7 @@ html[data-theme="violet"] .sd-exam,html[data-theme="violet"] .sd-empty{border-ra
   .form-actions:has(#bkNow) .btn{width:100%;min-height:46px}
 }
 
-/* ===== Naskah soal untuk ujian kertas: hitam putih (v1.8.24) ===== */
+/* ===== Naskah soal untuk ujian kertas: hitam putih (v1.8.26) ===== */
 .ls{font:11.5pt/1.45 "Times New Roman",Times,serif;color:#000}
 .ls-kop{text-align:center;padding-bottom:8px;border-bottom:3px double #000}
 .ls-kop b{font-size:15pt}
@@ -1240,9 +1240,45 @@ html[data-theme="violet"] .sd-exam,html[data-theme="violet"] .sd-empty{border-ra
 .ls-gbr{display:block;max-width:100%;max-height:65mm;margin:5px 0}
 .ls-gopsi{display:block;max-width:100%;max-height:30mm;margin:3px 0}
 
-/* Input tanggal dd/mm/yyyy (v1.8.24) */
+/* Input tanggal dd/mm/yyyy (v1.8.26) */
 .dtx{position:relative;display:flex;gap:6px;align-items:stretch}
 .dtx>input[type=text]{flex:1;min-width:0}
 .dtx-btn{border:1px solid var(--line);background:#fff;border-radius:10px;padding:0 10px;cursor:pointer;font-size:15px;line-height:1}
 .dtx-btn[hidden]{display:none}
 .dtx-nat{position:absolute;right:0;bottom:0;width:42px;height:100%;opacity:0;pointer-events:none;border:0;padding:0}
+
+/* Layar hasil ujian di HP: muat satu layar, tanpa scroll (v1.8.26) */
+@media(max-width:560px){
+  #studentView .student-content.rs-center{min-height:calc(100vh - 64px);min-height:calc(100dvh - 64px);padding:8px 12px;align-items:center}
+  .rs-card{padding:14px 14px 14px;border-radius:18px}
+  .rs-card::before{height:90px}
+  .rs-chip{padding:4px 10px;font-size:10px}
+  .rs-title{margin:8px 0 8px;font-size:17px}
+  .rs-ring,.rs-wait .rs-ring{width:min(140px,20dvh);height:min(140px,20dvh)}
+  .rs-spin{border-width:7px}
+  .rs-num strong{font-size:min(34px,5dvh)}
+  .rs-num small{margin-top:3px;font-size:11px}
+  .rs-msg{margin-top:8px;font-size:13px;line-height:1.4}
+  .rs-stats{gap:8px;margin-top:10px}
+  .rs-tile{padding:8px 6px;gap:0;border-radius:14px}
+  .rs-ti{width:24px;height:24px;border-radius:8px;margin-bottom:3px}
+  .rs-ti svg{width:13px;height:13px}
+  .rs-tile b{font-size:19px}
+  .rs-tile small{font-size:11px}
+  .rs-total{margin-top:8px}
+  .rs-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+  .rs-actions .btn{width:100%;min-height:42px;padding:0 8px;font-size:13px}
+  .rs-actions .btn.primary{grid-column:1/-1;order:-1}
+  .rs-done{width:68px;height:68px}
+}
+/* layar HP yang pendek: sembunyikan hiasan agar tetap satu layar */
+@media(max-width:560px) and (max-height:640px){
+  .rs-msg,.rs-ti{display:none}
+  .rs-total{margin-top:4px}
+}
+
+/* Peran guru: pilihan mapel (v1.8.26) */
+.chk-list{display:flex;flex-wrap:wrap;gap:8px}
+.chk{display:inline-flex;align-items:center;gap:7px;margin:0!important;padding:7px 11px;border:1px solid var(--line);border-radius:10px;background:#fff;cursor:pointer;font-weight:600!important;font-size:13px!important}
+.chk input{width:auto;margin:0;padding:0;box-shadow:none}
+.chk:has(input:checked){border-color:var(--blue);background:color-mix(in srgb,var(--blue) 8%,#fff);color:var(--blue-dark)}
