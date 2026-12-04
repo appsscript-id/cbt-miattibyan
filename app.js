@@ -128,7 +128,57 @@ async function callTO(ms,fn,...args){
   return out.data;
 }
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function dateText(v){if(!v)return '-';const d=new Date(v);return isNaN(d)?String(v):d.toLocaleString('id-ID')}
+function dateText(v){if(!v)return '-';const d=new Date(v);if(isNaN(d))return String(v);const p=n=>String(n).padStart(2,'0');return p(d.getDate())+'/'+p(d.getMonth()+1)+'/'+d.getFullYear()+' '+p(d.getHours())+':'+p(d.getMinutes())}
+/* ---------- Input tanggal: selalu dd/mm/yyyy, tidak mengikuti pengaturan bahasa komputer ----------
+   Input date / datetime-local diganti kolom teks bermasker; input aslinya disembunyikan dan tetap
+   menyimpan nilai ISO (yyyy-mm-dd / yyyy-mm-ddThh:mm) sehingga kode lain tidak berubah. */
+function tglParse(txt,waktu){
+  const m=String(txt).match(waktu?/^(\d{2})\/(\d{2})\/(\d{4}) (\d{2}):(\d{2})$/:/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  if(!m)return null;
+  const d=+m[1],mo=+m[2],y=+m[3],h=waktu?+m[4]:0,mi=waktu?+m[5]:0,t=new Date(y,mo-1,d,h,mi);
+  if(y<1900||t.getFullYear()!==y||t.getMonth()!==mo-1||t.getDate()!==d||h>23||mi>59)return null;
+  const p=n=>String(n).padStart(2,'0');
+  return y+'-'+p(mo)+'-'+p(d)+(waktu?'T'+p(h)+':'+p(mi):'');
+}
+function tglTampil(iso,waktu){
+  const m=String(iso||'').match(/^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/);
+  return m?m[3]+'/'+m[2]+'/'+m[1]+(waktu&&m[4]?' '+m[4]+':'+m[5]:''):'';
+}
+function tglMask(v,waktu){
+  const g=String(v).replace(/\D/g,'').slice(0,waktu?12:8);
+  let o=g.slice(0,2);
+  if(g.length>2)o+='/'+g.slice(2,4);
+  if(g.length>4)o+='/'+g.slice(4,8);
+  if(g.length>8)o+=' '+g.slice(8,10);
+  if(g.length>10)o+=':'+g.slice(10,12);
+  return o;
+}
+function tglPasang(inp){
+  const waktu=inp.type==='datetime-local',tipe=inp.type,fmt=waktu?'dd/mm/yyyy jj:mm':'dd/mm/yyyy';
+  const wrap=document.createElement('div');wrap.className='dtx';
+  const tx=document.createElement('input');
+  tx.type='text';tx.inputMode='numeric';tx.autocomplete='off';tx.placeholder=fmt;tx.maxLength=waktu?16:10;tx.required=inp.required;
+  tx.defaultValue=tx.value=tglTampil(inp.value,waktu);
+  const nat=document.createElement('input');
+  nat.type=tipe;nat.tabIndex=-1;nat.className='dtx-nat';nat.setAttribute('aria-hidden','true');nat.value=inp.value;
+  const bt=document.createElement('button');
+  bt.type='button';bt.className='dtx-btn';bt.title='Pilih dari kalender';bt.textContent='📅';
+  if(!('showPicker' in HTMLInputElement.prototype))bt.hidden=true;
+  bt.onclick=()=>{try{nat.value=inp.value||'';nat.showPicker()}catch(e){}};
+  tx.addEventListener('input',()=>{
+    tx.value=tglMask(tx.value,waktu);
+    const iso=tglParse(tx.value,waktu);
+    inp.value=iso||'';
+    tx.setCustomValidity(tx.value&&!iso?'Format tanggal: '+fmt:'');
+  });
+  nat.addEventListener('change',()=>{inp.value=nat.value;tx.value=tglTampil(nat.value,waktu);tx.setCustomValidity('')});
+  inp.required=false;
+  inp.type='hidden';
+  inp.parentNode.insertBefore(wrap,inp);
+  wrap.append(tx,bt,nat,inp);
+}
+function tglScan(){document.querySelectorAll('input[type=date],input[type=datetime-local]').forEach(i=>{if(!i.closest('.dtx'))tglPasang(i)})}
+(function(){let w=0;new MutationObserver(()=>{if(w)return;w=1;requestAnimationFrame(()=>{w=0;tglScan()})}).observe(document.body,{childList:true,subtree:true});tglScan()})();
 function toLocalInput(v){const d=new Date(v);if(isNaN(d))return '';const p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`}
 function opt(value,label,selected){return `<option value="${esc(value)}"${selected?' selected':''}>${esc(label)}</option>`}
 function randomToken(){const c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let t='';const a=new Uint32Array(6);crypto.getRandomValues(a);a.forEach(x=>t+=c[x%c.length]);return t}
@@ -1166,7 +1216,8 @@ async function exportHasil(){
     const cari=String((state.hasilFilter||{}).siswa||'').trim();
     if(cari){const ix=(r.header||[]).findIndex(x=>/nama/i.test(String(x)));if(ix>=0)r.rows=r.rows.filter(row=>cocokSiswa(row[ix]))}
     if(!r.rows.length){toast('Tidak ada data untuk diekspor.');return}
-    downloadTable('hasil_ujian_'+new Date().toISOString().slice(0,10),[r.header,...r.rows]);
+    const rapi=v=>typeof v==='string'?v.replace(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2})$/,'$3/$2/$1 $4'):v;
+    downloadTable('hasil_ujian_'+new Date().toISOString().slice(0,10),[r.header,...r.rows.map(row=>row.map(rapi))]);
   }catch(e){toast(e.message)}
 }
 async function tutupSesi(){
@@ -1264,7 +1315,7 @@ function lembarHtml(d,admin,extra,cetak){
     ${extra||''}
     <div class="lj-legend"><b>Keterangan</b><span><i class="lj-c ok">A</i>Jawaban siswa benar</span><span><i class="lj-c bad">B</i>Jawaban siswa salah</span><span><i class="lj-c key">C</i>Kunci jawaban</span><span><i class="lj-c off">D</i>Tidak dipilih</span></div>
     ${qs||'<div class="empty">Belum ada soal.</div>'}
-    <footer class="lj-foot">Dokumen ini dibuat otomatis oleh sistem CBT${nama?' '+esc(nama):''} pada ${esc(new Date().toLocaleString('id-ID'))}.</footer></div>`;
+    <footer class="lj-foot">Dokumen ini dibuat otomatis oleh sistem CBT${nama?' '+esc(nama):''} pada ${esc(dateText(new Date()))}.</footer></div>`;
 }
 function namaFileLembar(d){
   const s=d.siswa&&d.siswa.nama?d.siswa.nama:(state.profile||{}).nama||'';
