@@ -1299,3 +1299,5 @@ html[data-theme="violet"] .sd-exam,html[data-theme="violet"] .sd-empty{border-ra
 .sf-new{font-size:9px;font-weight:800;background:#eaf7f1;color:#13815d;border-radius:999px;padding:1px 6px;margin-left:5px;vertical-align:1px}
 @media(max-width:900px){.sf-grid,.sf-grid.r2{grid-template-columns:1fr 1fr}}
 @media(max-width:560px){.sf-grid,.sf-grid.r2{grid-template-columns:1fr}}
+
+.sf-grid.auto{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}

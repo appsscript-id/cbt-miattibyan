@@ -327,7 +327,7 @@ async function adminPage(page,force){
   const names={dashboard:'Dashboard',students:'Data Siswa',classes:'Data Kelas',questions:'Bank Soal',stimulus:'Teks Bacaan',packages:'Paket Ujian',schedules:'Jadwal Ujian',results:'Hasil Ujian',cards:'Kartu Peserta',settings:'Pengaturan',account:isGuru()?'Akun Saya':'Akun Admin',teachers:'Data Guru'};
   $('pageTitle').textContent=names[page]||'Dashboard';
   try{
-    const PD={dashboard:['siswa','kelas','jadwal','paket'],students:['siswa','kelas'],classes:['kelas'],questions:['soal','opsi','stimulus'],stimulus:['stimulus','soal'],packages:['paket','soal','stimulus'],schedules:['paket','jadwal'],results:['jadwal','kelas','siswa','paket'],cards:['kelas','siswa'],teachers:['soal','paket','stimulus']};
+    const PD={dashboard:['siswa','kelas','jadwal','paket'],students:['siswa','kelas'],classes:['kelas','siswa'],questions:['soal','opsi','stimulus'],stimulus:['stimulus','soal'],packages:['paket','soal','stimulus','jadwal'],schedules:['paket','jadwal'],results:['jadwal','kelas','siswa','paket'],cards:['kelas','siswa'],teachers:['soal','paket','stimulus']};
     const tk=state.navTicket=(state.navTicket||0)+1;clearInterval(state.dashTimer);
     if(force||!state.adminData)state.adminData={};
     if(page==='dashboard'&&!state.dash)$('adminContent').innerHTML='<div class="empty">Memuat data...</div>';
@@ -902,9 +902,129 @@ $('adminContent').addEventListener('click',e=>{
   state.list.soal.p=1;syncFlt();paintList('soal');
 });
 
+/* ---------- Mesin filter umum (siswa, kelas, bacaan, paket, jadwal, guru) ---------- */
+const GF={};
+const nat=(a,b)=>String(a==null?'':a).localeCompare(String(b==null?'':b),undefined,{numeric:true});
+const tglDesc=k=>(a,b)=>String(b[k]||'').localeCompare(String(a[k]||''));
+const dayOff=n=>{const x=new Date();x.setDate(x.getDate()+n);return ymd(x)};
+const QUICK=[['Hari ini',0,0],['7 hari terakhir',-7,0],['30 hari terakhir',-30,0]];
+function gS(key){const L=state.list[key]=state.list[key]||{q:'',p:1};return L.f=L.f||{sel:{},d1:'',d2:'',qd:'',tog:{},sort:(GF[key]&&GF[key].sorts[0][0])||''}}
+function gHtml(key){
+  const c=GF[key],f=gS(key);
+  const sels=c.fields.map(x=>`<div><label>${esc(x.label)}</label><select data-gf="${key}" data-gk="${x.k}">${opt('','Semua',!f.sel[x.k])+x.opts.map(o=>opt(o[0],o[1],f.sel[x.k]===o[0])).join('')}</select></div>`).join('');
+  const dt=c.date?`<div><label>${esc(c.date.label)} dari</label><input type="date" data-gf="${key}" data-gk="d1" value="${esc(f.d1)}"></div><div><label>${esc(c.date.label)} sampai</label><input type="date" data-gf="${key}" data-gk="d2" value="${esc(f.d2)}"></div>`:'';
+  const so=`<div><label>Urutkan</label><select data-gf="${key}" data-gk="sort">${c.sorts.map(z=>opt(z[0],z[1],f.sort===z[0])).join('')}</select></div>`;
+  const quick=(c.date?c.date.quick.map((q,i)=>`<button type="button" class="sf-chip" data-gkey="${key}" data-gq="${i}">${esc(q[0])}</button>`).join(''):'')
+    +((c.date&&c.toggles.length)?'<span class="sf-sep"></span>':'')+c.toggles.map(t=>`<button type="button" class="sf-chip" data-gkey="${key}" data-gt="${t.k}">${esc(t.label)}</button>`).join('');
+  return `<div class="sf"><div class="sf-grid auto">${sels}${dt}${so}</div>${quick?`<div class="sf-quick"><span class="t">Cepat</span>${quick}</div>`:''}<div class="sf-act" id="gAct_${key}"></div></div>`;
+}
+function gPred(key,it,L){
+  const c=GF[key],f=L.f;if(!f)return true;
+  for(const x of c.fields){const v=f.sel[x.k];if(v&&!x.test(it,v))return false}
+  if(c.date&&(f.d1||f.d2)){const y=ymd(c.date.get(it));if(!y||(f.d1&&y<f.d1)||(f.d2&&y>f.d2))return false}
+  for(const t of c.toggles){if(f.tog[t.k]&&!t.test(it))return false}
+  return true;
+}
+function gIsFilt(key,L){const f=L.f;if(!f)return false;return Object.keys(f.sel).some(k=>f.sel[k])||!!f.d1||!!f.d2||Object.keys(f.tog).some(k=>f.tog[k])}
+function gAct(key){
+  const box=$('gAct_'+key);if(!box)return;
+  const c=GF[key],f=gS(key),ch=[],add=(k,t)=>ch.push(`<button type="button" class="sf-chip on x" data-gkey="${key}" data-gx="${k}">${esc(t)}</button>`);
+  c.fields.forEach(x=>{const v=f.sel[x.k];if(v){const o=x.opts.find(z=>z[0]===v);add('sel:'+x.k,x.label+': '+(o?o[1]:v))}});
+  if(c.date&&(f.d1||f.d2))add('date',c.date.label+': '+(f.d1?tglID(f.d1):'…')+' – '+(f.d2?tglID(f.d2):'…'));
+  c.toggles.forEach(t=>{if(f.tog[t.k])add('tog:'+t.k,t.label)});
+  box.innerHTML=ch.length?ch.join('')+`<button type="button" class="sf-chip" data-gkey="${key}" data-gr="1">Reset semua</button>`:'<span class="muted tiny">Belum ada filter aktif.</span>';
+  document.querySelectorAll(`[data-gkey="${key}"][data-gt]`).forEach(b=>b.classList.toggle('on',!!f.tog[b.dataset.gt]));
+  document.querySelectorAll(`[data-gkey="${key}"][data-gq]`).forEach(b=>b.classList.toggle('on',f.qd===b.dataset.gq));
+}
+function gSync(key){const f=gS(key);document.querySelectorAll(`[data-gf="${key}"]`).forEach(e=>{const k=e.dataset.gk;e.value=(k==='d1'||k==='d2')?f[k]:k==='sort'?f.sort:(f.sel[k]||'')})}
+function gSet(key,k,v){const f=gS(key);if(k==='d1'||k==='d2'){f[k]=v;f.qd=''}else if(k==='sort')f.sort=v;else f.sel[k]=v;state.list[key].p=1;paintList(key)}
+function gOpts(key,cfg){
+  GF[key]=cfg;
+  return {filterHtml:gHtml(key),pred:(it,L)=>gPred(key,it,L),isFilt:L=>gIsFilt(key,L),afterPaint:()=>gAct(key),
+    sortFn:(a,L)=>{const z=cfg.sorts.find(s=>s[0]===(L.f?L.f.sort:cfg.sorts[0][0]));return z&&z[2]?a.slice().sort(z[2]):a}};
+}
+$('adminContent').addEventListener('click',e=>{
+  const b=e.target.closest('[data-gkey]');if(!b)return;
+  const key=b.dataset.gkey,c=GF[key],f=gS(key),d=b.dataset;if(!c)return;
+  if(d.gq!==undefined){const q=c.date.quick[Number(d.gq)];f.d1=dayOff(q[1]);f.d2=dayOff(q[2]);f.qd=d.gq}
+  else if(d.gt)f.tog[d.gt]=!f.tog[d.gt];
+  else if(d.gx){const [t,k]=d.gx.split(':');if(t==='sel')f.sel[k]='';else if(t==='tog')f.tog[k]=false;else{f.d1='';f.d2='';f.qd=''}}
+  else if(d.gr){f.sel={};f.tog={};f.d1='';f.d2='';f.qd='';state.list[key].q='';const si=document.querySelector(`[data-search="${key}"]`);if(si)si.value=''}
+  state.list[key].p=1;gSync(key);paintList(key);
+});
+
+/* konfigurasi filter per menu */
+const jmlPer=(arr,k)=>{const m={};(arr||[]).forEach(x=>{m[x[k]]=(m[x[k]]||0)+1});return m};
+const uniqOpts=(arr,fn)=>[...new Set((arr||[]).map(fn).filter(Boolean))].sort(nat).map(v=>[v,v]);
+const SA=[['AKTIF','Aktif'],['NONAKTIF','Nonaktif']],stOk=(x,v)=>String(x.Status||'AKTIF')===v;
+function gcSiswa(d){
+  const kn={};(d.kelas||[]).forEach(k=>kn[k.KelasID]=k.NamaKelas);const cn=jmlPer(d.siswa,'KelasID');
+  return {fields:[
+    {k:'kelas',label:'Kelas',opts:(d.kelas||[]).slice().sort((a,b)=>nat(a.NamaKelas,b.NamaKelas)).map(k=>[k.KelasID,k.NamaKelas+' ('+(cn[k.KelasID]||0)+')']),test:(s,v)=>s.KelasID===v},
+    {k:'status',label:'Status',opts:SA,test:stOk},
+    {k:'jk',label:'Jenis kelamin',opts:[['L','Laki-laki'],['P','Perempuan'],['-','Belum diisi']],test:(s,v)=>v==='-'?!s.JenisKelamin:s.JenisKelamin===v},
+    {k:'kartu',label:'Password kartu',opts:[['ada','Password awal masih tersimpan'],['tidak','Sudah diganti / belum ada']],test:(s,v)=>v==='ada'?!!s.AdaPwKartu:!s.AdaPwKartu}],
+    date:{label:'Ditambahkan',get:s=>s.DibuatPada,quick:QUICK},
+    toggles:[{k:'nonisn',label:'Belum ada NISN',test:s=>!String(s.NISN||'').trim()}],
+    sorts:[['asli','Urutan input',null],['nama','Nama A–Z',(a,b)=>nat(a.NamaSiswa,b.NamaSiswa)],['new','Terbaru ditambahkan',tglDesc('DibuatPada')],['kelas','Kelas lalu nama',(a,b)=>nat(kn[a.KelasID],kn[b.KelasID])||nat(a.NamaSiswa,b.NamaSiswa)]]};
+}
+function gcKelas(d){
+  const cn=jmlPer(d.siswa,'KelasID');
+  return {fields:[
+    {k:'tahun',label:'Tahun ajaran',opts:uniqOpts(d.kelas,k=>k.TahunAjaran).reverse(),test:(k,v)=>String(k.TahunAjaran)===v},
+    {k:'status',label:'Status',opts:SA,test:stOk},
+    {k:'isi',label:'Isi kelas',opts:[['ada','Sudah ada siswa'],['kosong','Belum ada siswa']],test:(k,v)=>v==='ada'?(cn[k.KelasID]||0)>0:!(cn[k.KelasID]>0)},
+    {k:'wali',label:'Wali kelas',opts:[['ada','Sudah diisi'],['kosong','Belum diisi']],test:(k,v)=>v==='ada'?!!String(k.WaliKelas||'').trim():!String(k.WaliKelas||'').trim()}],
+    date:null,toggles:[],
+    sorts:[['asli','Urutan input',null],['nama','Nama kelas',(a,b)=>nat(a.NamaKelas,b.NamaKelas)],['jml','Siswa terbanyak',(a,b)=>(cn[b.KelasID]||0)-(cn[a.KelasID]||0)]]};
+}
+function gcStimulus(d,cnt){
+  return {fields:[
+    {k:'mapel',label:'Mata pelajaran',opts:uniqOpts(d.stimulus,s=>s.MataPelajaran),test:(s,v)=>s.MataPelajaran===v},
+    {k:'status',label:'Status',opts:SA,test:stOk},
+    {k:'pakai',label:'Pemakaian',opts:[['dipakai','Dipakai soal'],['belum','Belum dipakai soal']],test:(s,v)=>v==='dipakai'?(cnt[s.StimulusID]||0)>0:!(cnt[s.StimulusID]>0)}],
+    date:{label:'Dibuat',get:s=>s.DibuatPada,quick:QUICK},
+    toggles:[{k:'gbr',label:'Ada gambar',test:s=>!!String(s.GambarURL||'').trim()}],
+    sorts:[['new','Terbaru dibuat',tglDesc('DibuatPada')],['old','Terlama dibuat',(a,b)=>String(a.DibuatPada||'').localeCompare(String(b.DibuatPada||''))],['az','Judul A–Z',(a,b)=>nat(a.Judul,b.Judul)],['pakai','Paling banyak dipakai',(a,b)=>(cnt[b.StimulusID]||0)-(cnt[a.StimulusID]||0)]]};
+}
+function gcPaket(d){
+  const jp=jmlPer(d.jadwal,'PaketID'),sm=p=>pj(p.SoalJSON,[]).length?'pilih':pj(p.FilterMateri,[]).length?'materi':'semua';
+  return {fields:[
+    {k:'mapel',label:'Mata pelajaran',opts:uniqOpts(d.paket,p=>p.MataPelajaran),test:(p,v)=>p.MataPelajaran===v},
+    {k:'jenis',label:'Jenis',opts:[['LATIHAN','Latihan'],['SIMULASI','Simulasi ujian']],test:(p,v)=>(p.JenisPaket==='SIMULASI'?'SIMULASI':'LATIHAN')===v},
+    {k:'status',label:'Status',opts:SA,test:stOk},
+    {k:'pemb',label:'Pembahasan',opts:Object.keys(PEMBAHASAN).map(k=>[k,PEMBAHASAN[k]]),test:(p,v)=>String(p.TampilkanPembahasan||'TIDAK')===v},
+    {k:'sumber',label:'Sumber soal',opts:[['semua','Semua soal aktif mapel'],['materi','Filter per materi'],['pilih','Soal dipilih satu per satu']],test:(p,v)=>sm(p)===v},
+    {k:'pakai',label:'Pemakaian',opts:[['dipakai','Dipakai jadwal'],['belum','Belum dipakai jadwal']],test:(p,v)=>v==='dipakai'?(jp[p.PaketID]||0)>0:!(jp[p.PaketID]>0)}],
+    date:{label:'Dibuat',get:p=>p.DibuatPada,quick:QUICK},
+    toggles:[{k:'kom',label:'Pakai komposisi tingkat',test:p=>!!pj(p.KomposisiLevel,null)},{k:'acak',label:'Soal diacak',test:p=>p.AcakSoal==='YA'}],
+    sorts:[['new','Terbaru dibuat',tglDesc('DibuatPada')],['az','Nama A–Z',(a,b)=>nat(a.NamaPaket,b.NamaPaket)],['dur','Durasi terlama',(a,b)=>(Number(b.DurasiMenit)||0)-(Number(a.DurasiMenit)||0)]]};
+}
+function jStat(j){const n=Date.now(),mu=new Date(j.TanggalMulai).getTime(),se=new Date(j.TanggalSelesai).getTime();return se<n?'selesai':String(j.Status)==='NONAKTIF'?'nonaktif':mu>n?'terjadwal':'berlangsung'}
+function gcJadwal(d){
+  const pk={};(d.paket||[]).forEach(p=>pk[p.PaketID]=p);
+  return {fields:[
+    {k:'paket',label:'Paket ujian',opts:(d.paket||[]).slice().sort((a,b)=>nat(a.NamaPaket,b.NamaPaket)).map(p=>[p.PaketID,p.NamaPaket]),test:(j,v)=>j.PaketID===v},
+    {k:'mapel',label:'Mata pelajaran',opts:uniqOpts(d.paket,p=>p.MataPelajaran),test:(j,v)=>((pk[j.PaketID]||{}).MataPelajaran)===v},
+    {k:'stat',label:'Status jadwal',opts:[['berlangsung','Berlangsung'],['terjadwal','Terjadwal'],['selesai','Selesai'],['nonaktif','Nonaktif']],test:(j,v)=>jStat(j)===v},
+    {k:'token',label:'Token',opts:[['ada','Memakai token'],['tidak','Tanpa token']],test:(j,v)=>v==='ada'?!!String(j.TokenUjian||'').trim():!String(j.TokenUjian||'').trim()}],
+    date:{label:'Mulai',get:j=>j.TanggalMulai,quick:[['Hari ini',0,0],['7 hari ke depan',0,7],['7 hari terakhir',-7,0],['30 hari terakhir',-30,0]]},
+    toggles:[],
+    sorts:[['new','Mulai terbaru',tglDesc('TanggalMulai')],['old','Mulai terlama',(a,b)=>String(a.TanggalMulai||'').localeCompare(String(b.TanggalMulai||''))],['az','Nama A–Z',(a,b)=>nat(a.NamaJadwal,b.NamaJadwal)]]};
+}
+function gcGuru(list){
+  const mp=[...new Set((list||[]).flatMap(g=>g.mapel||[]))].sort(nat).map(m=>[m,m]);
+  return {fields:[
+    {k:'mapel',label:'Mata pelajaran',opts:mp,test:(g,v)=>(g.mapel||[]).indexOf(v)>=0},
+    {k:'status',label:'Status',opts:SA,test:(g,v)=>String(g.status||'AKTIF')===v}],
+    date:null,toggles:[],
+    sorts:[['asli','Urutan input',null],['nama','Nama A–Z',(a,b)=>nat(a.nama,b.nama)]]};
+}
+
 $('adminContent').addEventListener('change',e=>{
   const t=e.target;if(!t.dataset)return;
-  if(t.dataset.flt){setFlt(t.dataset.flt,t.value)}
+  if(t.dataset.gf){gSet(t.dataset.gf,t.dataset.gk,t.value)}
+  else if(t.dataset.flt){setFlt(t.dataset.flt,t.value)}
   else if(t.dataset.sel){const k=t.dataset.sel;t.checked?SEL[k].add(t.value):SEL[k].delete(t.value);updateBulk(k)}
   else if(t.dataset.selall){const k=t.dataset.selall,bb=$('lb_'+k);bb.querySelectorAll('input[data-sel]').forEach(x=>{x.checked=t.checked;t.checked?SEL[k].add(x.value):SEL[k].delete(x.value)});updateBulk(k)}
 });
@@ -971,7 +1091,8 @@ function renderStudents(){
   +`<div class="panel form-panel"><h3>${formTitle('siswa','siswa')}</h3>${kelas.length?'':'<div class="notice">Buat data kelas terlebih dahulu sebelum menambah siswa.</div>'}<form id="studentForm" class="form-grid"><div><label>Nama lengkap *</label><input name="nama" required value="${esc(v.NamaSiswa||'')}"></div><div><label>Username *</label><input name="username" required value="${esc(v.Username||'')}"></div><div><label>NISN</label><input name="nisn" value="${esc(v.NISN||'')}"></div><div><label>NIS</label><input name="nis" value="${esc(v.NIS||'')}"></div><div><label>Kelas *</label><select name="kelasId" required>${kelas.map(k=>opt(k.KelasID,k.NamaKelas,k.KelasID===v.KelasID)).join('')}</select></div><div><label>Jenis kelamin</label><select name="jk">${opt('','Pilih',!v.JenisKelamin)}${opt('L','L',v.JenisKelamin==='L')}${opt('P','P',v.JenisKelamin==='P')}</select></div><div><label>${ed?'Password baru':'Password awal'}</label><input name="password" placeholder="${ed?'Kosongkan = tidak diubah':'Kosongkan = Siswa123!'}"></div><div class="form-actions"><button class="btn primary">${ed?'Simpan perubahan':'Simpan siswa'}</button>${cancelBtn('siswa')}</div></form></div>`
   +importPanel(kelas)
   +listPanel('siswa','Daftar siswa',['Nama','NISN','Kelas','Username','Status','Aksi'],d.siswa,s=>[s.NamaSiswa,s.NISN,s.Username,kelasName(s.KelasID)].join(' '),
-    s=>[esc(s.NamaSiswa),esc(s.NISN),esc(kelasName(s.KelasID)),esc(s.Username),pillStatus(s.Status),actBtns('siswa',s.SiswaID,s.Status,`<button class="btn light mini" data-act="resetpw" data-id="${esc(s.SiswaID)}">Reset PW</button>`)]);
+    s=>[esc(s.NamaSiswa),esc(s.NISN),esc(kelasName(s.KelasID)),esc(s.Username),pillStatus(s.Status),actBtns('siswa',s.SiswaID,s.Status,`<button class="btn light mini" data-act="resetpw" data-id="${esc(s.SiswaID)}">Reset PW</button>`)],
+    gOpts('siswa',gcSiswa(d)));
   paintList('siswa');
   $('studentForm').onsubmit=async e=>{e.preventDefault();const x=Object.fromEntries(new FormData(e.target));if(ed)x.id=ed.SiswaID;try{const r=await call('apiSaveStudent',state.token,x);toast(ed?'Perubahan tersimpan':'Siswa tersimpan. '+(r.defaultPassword?'Password awal: '+r.defaultPassword:''));state.edit.siswa=null;adminPage('students',true)}catch(err){toast(err.message)}};
   bindImport();
@@ -1028,8 +1149,9 @@ function renderClasses(){
   const d=state.adminData,ed=state.edit.kelas,v=ed||{};
   $('adminContent').innerHTML=pageHead('Data kelas','Buat dan kelola rombongan belajar peserta.')
   +`<div class="panel form-panel"><h3>${formTitle('kelas','kelas')}</h3><form id="classForm" class="form-grid"><div><label>Nama kelas *</label><input name="nama" placeholder="Contoh: VI-A" required value="${esc(v.NamaKelas||'')}"></div><div><label>Tahun ajaran</label><input name="tahun" value="${esc(v.TahunAjaran||state.sekolah.tahunAjaran||'2026/2027')}"></div><div><label>Wali kelas</label><input name="wali" value="${esc(v.WaliKelas||'')}"></div><div class="form-actions"><button class="btn primary">${ed?'Simpan perubahan':'Simpan kelas'}</button>${cancelBtn('kelas')}</div></form></div>`
-  +listPanel('kelas','Daftar kelas',['Nama Kelas','Tahun Ajaran','Wali Kelas','Status','Aksi'],d.kelas,k=>[k.NamaKelas,k.WaliKelas,k.TahunAjaran].join(' '),
-    k=>[esc(k.NamaKelas),esc(k.TahunAjaran),esc(k.WaliKelas),pillStatus(k.Status),actBtns('kelas',k.KelasID,k.Status)]);
+  +listPanel('kelas','Daftar kelas',['Nama Kelas','Tahun Ajaran','Wali Kelas','Siswa','Status','Aksi'],d.kelas,k=>[k.NamaKelas,k.WaliKelas,k.TahunAjaran].join(' '),
+    k=>[esc(k.NamaKelas),esc(k.TahunAjaran),esc(k.WaliKelas),((jmlPer(d.siswa,'KelasID')[k.KelasID])||0)+' siswa',pillStatus(k.Status),actBtns('kelas',k.KelasID,k.Status)],
+    gOpts('kelas',gcKelas(d)));
   paintList('kelas');
   $('classForm').onsubmit=async e=>{e.preventDefault();const x=Object.fromEntries(new FormData(e.target));if(ed)x.id=ed.KelasID;try{await call('apiSaveClass',state.token,x);toast(ed?'Perubahan tersimpan':'Kelas tersimpan');state.edit.kelas=null;adminPage('classes',true)}catch(err){toast(err.message)}};
 }
@@ -1174,7 +1296,8 @@ function renderStimulus(){
     <div class="wide"><label>URL gambar / tabel / grafik (opsional)</label><input name="gambar" placeholder="https://..." value="${esc(v.GambarURL||'')}"></div>
     <div class="form-actions"><button class="btn primary">${ed?'Simpan perubahan':'Simpan bacaan'}</button>${cancelBtn('stimulus')}</div></form></div>`
   +listPanel('stimulus','Daftar bacaan',['Judul','Mapel','Cuplikan','Dipakai','Status','Aksi'],d.stimulus,s=>[s.Judul,s.MataPelajaran,s.Teks].join(' '),
-    s=>{const t=String(s.Teks||'');return [esc(s.Judul),esc(s.MataPelajaran),esc(t.length>90?t.slice(0,90)+'…':t),(cnt[s.StimulusID]||0)+' soal',pillStatus(s.Status),actBtns('stimulus',s.StimulusID,s.Status)]});
+    s=>{const t=String(s.Teks||'');return [esc(s.Judul),esc(s.MataPelajaran),esc(t.length>90?t.slice(0,90)+'…':t),(cnt[s.StimulusID]||0)+' soal',pillStatus(s.Status),actBtns('stimulus',s.StimulusID,s.Status)]},
+    gOpts('stimulus',gcStimulus(d,cnt)));
   paintList('stimulus');
   $('stimForm').onsubmit=async e=>{e.preventDefault();const x=Object.fromEntries(new FormData(e.target));if(ed)x.id=ed.StimulusID;try{await call('apiSaveStimulus',state.token,x);toast(ed?'Perubahan tersimpan':'Bacaan tersimpan');state.edit.stimulus=null;adminPage('stimulus',true)}catch(err){toast(err.message)}};
 }
@@ -1196,7 +1319,8 @@ function renderPackages(){
     <div class="wide"><label>Komposisi tingkat kesulitan (opsional)</label><div class="form-grid">${LEVEL.map(l=>`<div><label>${l} <small class="muted" id="komAda${l}"></small></label><input name="kom${l}" type="number" min="0" step="1" value="${esc(kom[l]||0)}"></div>`).join('')}</div><p class="tiny muted field-note">Isi agar setiap siswa mendapat jumlah soal Mudah, Sedang, dan Sulit yang sama. Jumlah soal dihitung otomatis. Isi 0 semua untuk acak biasa.</p><p class="tiny"><b id="komInfo"></b></p></div>
     <div class="wide"><label>Deskripsi</label><textarea name="deskripsi">${esc(v.Deskripsi||'')}</textarea></div><div class="form-actions"><button class="btn primary">${ed?'Simpan perubahan':'Simpan paket'}</button>${cancelBtn('paket')}</div></form></div>`
   +listPanel('paket','Daftar paket',['Nama Paket','Jenis','Mapel','Durasi','Jumlah Soal','Sumber Soal','Pembahasan','Status','Aksi'],d.paket,p=>[p.NamaPaket,p.JenisPaket,p.MataPelajaran].join(' '),
-    p=>[esc(p.NamaPaket),esc(p.JenisPaket),esc(p.MataPelajaran),p.DurasiMenit+' mnt',(p.JumlahSoal>0?esc(p.JumlahSoal):'Semua')+komTeks(p),esc(sumber(p)),esc(PEMBAHASAN[p.TampilkanPembahasan]||PEMBAHASAN.TIDAK),pillStatus(p.Status),actBtns('paket',p.PaketID,p.Status)]);
+    p=>[esc(p.NamaPaket),esc(p.JenisPaket),esc(p.MataPelajaran),p.DurasiMenit+' mnt',(p.JumlahSoal>0?esc(p.JumlahSoal):'Semua')+komTeks(p),esc(sumber(p)),esc(PEMBAHASAN[p.TampilkanPembahasan]||PEMBAHASAN.TIDAK),pillStatus(p.Status),actBtns('paket',p.PaketID,p.Status)],
+    gOpts('paket',gcPaket(d)));
   paintList('paket');
   const F=$('packageForm'),E=F.elements;
   E.mode.onchange=()=>{state.pkg.mode=E.mode.value;paintPkgSource()};
@@ -1269,13 +1393,31 @@ function renderSchedules(){
   $('adminContent').innerHTML=pageHead('Jadwal ujian','Tentukan rentang waktu peserta dapat memulai ujian.')
   +`<div class="panel form-panel"><h3>${formTitle('jadwal','jadwal')}</h3>${paket.length?'':'<div class="notice">Buat paket ujian terlebih dahulu.</div>'}<form id="scheduleForm" class="form-grid"><div><label>Paket ujian *</label><select name="paketId" required>${paket.map(p=>opt(p.PaketID,p.NamaPaket,p.PaketID===v.PaketID)).join('')}</select></div><div><label>Nama jadwal *</label><input name="nama" required placeholder="Contoh: Simulasi TKA Gelombang 1" value="${esc(v.NamaJadwal||'')}"></div><div><label>Mulai *</label><input name="mulai" type="datetime-local" required value="${ed?toLocalInput(v.TanggalMulai):''}"></div><div><label>Selesai *</label><input name="selesai" type="datetime-local" required value="${ed?toLocalInput(v.TanggalSelesai):''}"></div><div><label>Token (opsional)</label><div class="inline-field"><input name="token" value="${esc(ed?(v.TokenUjian||''):randomToken())}" placeholder="Kosongkan = tanpa token"><button type="button" class="btn light small-btn" data-act="gentoken">Acak</button></div></div><div class="form-actions"><button class="btn primary">${ed?'Simpan perubahan':'Simpan jadwal'}</button>${cancelBtn('jadwal')}</div></form></div>`
   +listPanel('jadwal','Daftar jadwal',['Nama Jadwal','Paket','Mulai','Selesai','Token','Status','Aksi'],d.jadwal,j=>[j.NamaJadwal,pName(j.PaketID)].join(' '),
-    j=>[esc(j.NamaJadwal),esc(pName(j.PaketID)),dateText(j.TanggalMulai),dateText(j.TanggalSelesai),esc(j.TokenUjian||'-'),pillJadwal(j),actBtns('jadwal',j.JadwalID,j.Status,`<button class="btn light mini" data-act="regentoken" data-id="${esc(j.JadwalID)}">Token baru</button>`)]);
+    j=>[esc(j.NamaJadwal),esc(pName(j.PaketID)),dateText(j.TanggalMulai),dateText(j.TanggalSelesai),esc(j.TokenUjian||'-'),pillJadwal(j),actBtns('jadwal',j.JadwalID,j.Status,`<button class="btn light mini" data-act="regentoken" data-id="${esc(j.JadwalID)}">Token baru</button>`)],
+    gOpts('jadwal',gcJadwal(d)));
   paintList('jadwal');
   $('scheduleForm').onsubmit=async e=>{e.preventDefault();const x=Object.fromEntries(new FormData(e.target));if(ed)x.id=ed.JadwalID;try{await call('apiSaveSchedule',state.token,x);toast(ed?'Perubahan tersimpan':'Jadwal tersimpan');state.edit.jadwal=null;adminPage('schedules',true)}catch(err){toast(err.message)}};
 }
 
 /* ---------- Hasil ujian ---------- */
-function hasilSF(){const F=state.hasilFilter||{};return{jadwalId:F.jadwalId||'',kelasId:F.kelasId||''}}
+function hasilSF(){
+  const F=state.hasilFilter||{},o={jadwalId:F.jadwalId||'',kelasId:F.kelasId||''};
+  ['mapel','plg','tgl1','tgl2'].forEach(k=>{if(F[k])o[k]=F[k]});
+  ['nilaiMin','nilaiMax'].forEach(k=>{if(F[k]!==undefined&&String(F[k]).trim()!=='')o[k]=F[k]});
+  return o;
+}
+function hasilChips(F,ad){
+  const c=[],add=(k,t)=>c.push(`<button type="button" class="sf-chip on x" data-hx="${k}">${esc(t)}</button>`);
+  if(F.jadwalId)add('jadwal','Jadwal: '+(((ad.jadwal||[]).find(j=>j.JadwalID===F.jadwalId)||{}).NamaJadwal||'dipilih'));
+  if(F.kelasId)add('kelas','Kelas: '+(((ad.kelas||[]).find(k=>k.KelasID===F.kelasId)||{}).NamaKelas||'dipilih'));
+  if(String(F.siswa||'').trim())add('siswa','Siswa: '+F.siswa);
+  if(F.mapel)add('mapel','Mapel: '+F.mapel);
+  const a=String(F.nilaiMin??'').trim(),b=String(F.nilaiMax??'').trim();
+  if(a!==''||b!=='')add('nilai','Nilai: '+(a!==''?a:'0')+' – '+(b!==''?b:'100'));
+  if(F.plg)add('plg',F.plg==='ada'?'Ada pelanggaran':'Tanpa pelanggaran');
+  if(F.tgl1||F.tgl2)add('tgl','Selesai: '+(F.tgl1?tglID(F.tgl1):'…')+' – '+(F.tgl2?tglID(F.tgl2):'…'));
+  return c.length?c.join('')+'<button type="button" class="sf-chip" data-hx="all">Reset semua</button>':'<span class="muted tiny">Belum ada filter aktif.</span>';
+}
 function cocokSiswa(nm){const c=String((state.hasilFilter||{}).siswa||'').trim().toLowerCase();return !c||String(nm||'').toLowerCase().indexOf(c)>=0}
 /* Halaman pertama daftar hasil, sesuai filter yang sedang dipilih */
 function mintaHasil(){
@@ -1305,9 +1447,19 @@ function paintResults(){
   const kelasPilih=ad.kelas&&F.kelasId?F.kelasId:'';
   const saran=activeStudents().filter(s=>!kelasPilih||s.KelasID===kelasPilih).slice(0,1500).map(s=>`<option value="${esc(s.NamaSiswa)}"></option>`).join('');
   const filters=`<div class="panel form-panel filters filters3"><div><label>Jadwal</label><select id="fJadwal">${opt('','Semua jadwal',!F.jadwalId)}${(ad.jadwal||[]).map(j=>opt(j.JadwalID,j.NamaJadwal,j.JadwalID===F.jadwalId)).join('')}</select></div><div><label>Kelas</label><select id="fKelas">${opt('','Semua kelas',!F.kelasId)}${(ad.kelas||[]).map(k=>opt(k.KelasID,k.NamaKelas,k.KelasID===F.kelasId)).join('')}</select></div><div><label>Siswa</label><div class="fsiswa-wrap"><input id="fSiswa" type="search" list="fSiswaList" placeholder="Cari nama siswa..." autocomplete="off" value="${esc(F.siswa||'')}"><datalist id="fSiswaList">${saran}</datalist></div></div><div class="filter-actions"><button class="btn light" onclick="loadResults(true)">Muat ulang</button><button class="btn primary" onclick="exportHasil()">Ekspor Excel</button><button class="btn light" onclick="analisisSoal()" ${F.jadwalId?'':'title="Pilih jadwal dulu"'}>Analisis soal</button><button class="btn light" onclick="beritaAcara()" title="Pilih jadwal terlebih dahulu">Berita acara</button><button class="btn light" onclick="tutupSesi()">Tutup sesi kedaluwarsa</button></div></div>`;
-  $('adminContent').innerHTML=pageHead('Hasil ujian','Menampilkan '+rows.length+' dari '+h.total+' hasil'+((F.jadwalId||F.kelasId||cari)?' (terfilter)':' terbaru')+'. Klik Detail untuk melihat jawaban siswa.')+filters
+  const sf=hasilSF(),terfilter=cari||Object.keys(sf).some(k=>sf[k]!=='');
+  const filters2=`<div class="sf"><div class="sf-grid auto"><div><label>Mata pelajaran</label><select id="fMapel">${opt('','Semua',!F.mapel)}${(typeof mapelList==='function'?mapelList():[]).map(m=>opt(m,m,F.mapel===m)).join('')}</select></div><div><label>Nilai dari</label><input id="fNMin" type="number" min="0" max="100" step="any" placeholder="0" value="${esc(F.nilaiMin??'')}"></div><div><label>Nilai sampai</label><input id="fNMax" type="number" min="0" max="100" step="any" placeholder="100" value="${esc(F.nilaiMax??'')}"></div><div><label>Pelanggaran</label><select id="fPlg">${opt('','Semua',!F.plg)}${opt('ada','Ada pelanggaran',F.plg==='ada')}${opt('tidak','Tanpa pelanggaran',F.plg==='tidak')}</select></div><div><label>Selesai dari</label><input id="fT1" type="date" value="${esc(F.tgl1||'')}"></div><div><label>Selesai sampai</label><input id="fT2" type="date" value="${esc(F.tgl2||'')}"></div></div><div class="sf-quick"><span class="t">Cepat</span><button type="button" class="sf-chip" data-hq="0">Hari ini</button><button type="button" class="sf-chip" data-hq="7">7 hari terakhir</button><button type="button" class="sf-chip" data-hq="30">30 hari terakhir</button></div><div class="sf-act">${hasilChips(F,ad)}</div></div>`;
+  $('adminContent').innerHTML=pageHead('Hasil ujian','Menampilkan '+rows.length+' dari '+h.total+' hasil'+(terfilter?' (terfilter)':' terbaru')+'. Klik Detail untuk melihat jawaban siswa.')+filters+filters2
   +`<div class="panel table-panel"><h3>Rekap hasil</h3>${table(['Nama Siswa','Kelas','Mata Pelajaran','Benar','Salah','Kosong','Nilai','Pelanggaran','Waktu selesai','Aksi'],rows.map(x=>[esc(x.namaSiswa),esc(x.namaKelas),esc(x.MataPelajaran),x.JumlahBenar,x.JumlahSalah,x.JumlahKosong,x.Nilai,Number(x.Pelanggaran)?`<span class="pill off">${Number(x.Pelanggaran)}×</span>`:'<span class="muted">0</span>',dateText(x.WaktuSelesai),`<button class="btn light mini" data-act="detail" data-id="${esc(x.SesiID)}">Detail</button>`]))}${!cari&&h.rows.length<h.total?'<div class="center" style="margin-top:14px"><button class="btn light" onclick="loadResults()">Muat lebih banyak</button></div>':''}</div>`;
-  const apply=()=>{state.hasilFilter={jadwalId:$('fJadwal').value,kelasId:$('fKelas').value,siswa:$('fSiswa').value.trim()};loadResults(true)};
+  const gather=()=>({jadwalId:$('fJadwal').value,kelasId:$('fKelas').value,siswa:$('fSiswa').value.trim(),mapel:$('fMapel').value,nilaiMin:$('fNMin').value,nilaiMax:$('fNMax').value,plg:$('fPlg').value,tgl1:$('fT1').value,tgl2:$('fT2').value});
+  const apply=()=>{state.hasilFilter=gather();loadResults(true)};
+  ['fMapel','fNMin','fNMax','fPlg','fT1','fT2'].forEach(id=>{$(id).onchange=apply});
+  document.querySelectorAll('[data-hq]').forEach(b=>{b.onclick=()=>{$('fT1').value=dayOff(-Number(b.dataset.hq));$('fT2').value=dayOff(0);apply()}});
+  document.querySelectorAll('[data-hx]').forEach(b=>{b.onclick=()=>{
+    const k=b.dataset.hx,G=gather();
+    if(k==='all'){state.hasilFilter={jadwalId:'',kelasId:'',siswa:''}}
+    else{if(k==='nilai'){G.nilaiMin='';G.nilaiMax=''}else if(k==='tgl'){G.tgl1='';G.tgl2=''}else G[{jadwal:'jadwalId',kelas:'kelasId',siswa:'siswa',mapel:'mapel',plg:'plg'}[k]]='';state.hasilFilter=G}
+    loadResults(true)}});
   $('fJadwal').onchange=apply;$('fKelas').onchange=apply;
   const fs=$('fSiswa');fs.onchange=apply;fs.onsearch=apply;fs.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();apply()}};
 }
@@ -1891,7 +2043,8 @@ async function renderTeachers(tk){
   $('adminContent').innerHTML=pageHead('Data guru','Buat akun guru dan tentukan mata pelajaran yang diampu. Guru hanya dapat mengelola soal, paket, jadwal, token, dan hasil ujian untuk mapelnya.')
   +`<div class="panel form-panel"><h3>${formTitle('guru','guru')}</h3><form id="guruForm" class="form-grid"><div><label>Nama guru *</label><input name="nama" required value="${esc(v.nama||'')}"></div><div><label>Username *</label><input name="username" required autocomplete="off" value="${esc(v.username||'')}"></div><div class="wide"><label>${ed?'Password baru (kosongkan bila tidak diubah)':'Password awal * (min. 6 karakter)'}</label><input name="password" type="text" autocomplete="new-password" minlength="6"${ed?'':' required'}></div><div class="wide"><label>Mata pelajaran yang diampu *</label><div class="chk-list">${boxes}</div><input id="guruMapelBaru" placeholder="Mapel lain (pisahkan dengan koma), contoh: Fikih, Akidah Akhlak" style="margin-top:8px"></div><div class="form-actions"><button class="btn primary">${ed?'Simpan perubahan':'Simpan guru'}</button>${cancelBtn('guru')}</div></form></div>`
   +listPanel('guru','Daftar guru',['Nama','Username','Mata Pelajaran','Status','Aksi'],list,g=>[g.nama,g.username,g.mapel.join(' ')].join(' '),
-    g=>[esc(g.nama),`<span class="k-mono">${esc(g.username)}</span>`,g.mapel.map(m=>`<span class="pill">${esc(m)}</span>`).join(' '),pillStatus(g.status),actBtns('guru',g.id,g.status)]);
+    g=>[esc(g.nama),`<span class="k-mono">${esc(g.username)}</span>`,g.mapel.map(m=>`<span class="pill">${esc(m)}</span>`).join(' '),pillStatus(g.status),actBtns('guru',g.id,g.status)],
+    gOpts('guru',gcGuru(list)));
   paintList('guru');
   $('guruForm').onsubmit=async e=>{
     e.preventDefault();
