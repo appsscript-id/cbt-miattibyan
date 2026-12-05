@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id);
 /* ---------- Simpan sesi login agar refresh / tarik layar ke bawah tidak keluar ke menu login ---------- */
 const SK='cbt_sess',SK_PAGE='cbt_page',SK_EXAM='cbt_exam',sessMs=p=>((p&&p.role==='SISWA')?3:6)*3600*1000-60000;   // siswa 3 jam, admin 6 jam
 function saveSess(){try{localStorage.setItem(SK,JSON.stringify({token:state.token,profile:state.profile,at:Date.now()}))}catch(e){}}
-function clearSess(){try{localStorage.removeItem(SK);localStorage.removeItem(SK_PAGE);localStorage.removeItem(SK_EXAM)}catch(e){}}
+function clearSess(){state.setData=null;state._setJalan=null;try{localStorage.removeItem(SK);localStorage.removeItem(SK_PAGE);localStorage.removeItem(SK_EXAM);localStorage.removeItem('cbt_setcache')}catch(e){}}
 function saveExamInfo(id,tok){try{localStorage.setItem(SK_EXAM,JSON.stringify({jadwalId:id,token:tok}))}catch(e){}}
 function clearExamInfo(){try{localStorage.removeItem(SK_EXAM)}catch(e){}}
 
@@ -362,6 +362,7 @@ async function adminPage(page,force){
 }
 function prefetchAdmin(){
   const ad=state.adminData;if(!ad)return;
+  if(!isGuru()&&!setCacheGet())mintaSettings().catch(()=>{});
   if(!isGuru()&&!ad.guru)mintaGuru().then(l=>{ad.guru=l}).catch(()=>{});
   const HC=state.hasilCache=state.hasilCache||{},key=hasilKey();
   if(!HC[key])mintaHasil().then(r=>{if(r&&r.rows)HC[key]={rows:r.rows,total:r.total}}).catch(()=>{});
@@ -2003,9 +2004,39 @@ function naskahHtml(list,d,mapel,info){
 }
 
 /* ---------- Pengaturan ---------- */
+function setCacheGet(){
+  if(!state.setData){try{state.setData=JSON.parse(localStorage.getItem('cbt_setcache')||'null')}catch(e){}}
+  return state.setData||null;
+}
+function setCachePut(v){state.setData=v;try{localStorage.setItem('cbt_setcache',JSON.stringify(v))}catch(e){}}
+/* Dipakai setelah menyimpan: balasan lama yang masih di jalan diabaikan */
+function setCachePatch(p){state.setRev=(state.setRev||0)+1;state._setJalan=null;const c=setCacheGet();if(c)setCachePut({...c,...p})}
+function mintaSettings(){
+  if(state._setJalan)return state._setJalan;
+  const rev=state.setRev||0,tok=state.token;
+  const p=callTO(45000,'apiGetSettings',tok)
+    .then(v=>{if(state.token===tok&&(state.setRev||0)===rev)setCachePut(v);return v})
+    .finally(()=>{if(state._setJalan===p)state._setJalan=null});
+  state._setJalan=p;return p;
+}
 async function renderSettings(tk){
-  $('adminContent').innerHTML='<div class="empty">Memuat pengaturan...</div>';
-  const v=await call('apiGetSettings',state.token);if(tk!==state.navTicket)return;
+  const lama=setCacheGet(),segar=mintaSettings();
+  if(!lama){
+    $('adminContent').innerHTML='<div class="empty">Memuat pengaturan...</div>';
+    const v=await segar;if(tk===state.navTicket)paintSettings(v);
+    return;
+  }
+  paintSettings(lama);   // langsung tampil dari simpanan
+  /* dikunci sebentar agar data lama tidak tersimpan menimpa data terbaru */
+  const els=[...$('adminContent').querySelectorAll('#setForm input,#setForm select,#setForm button,#bkKeep,#bkDaily,#bkNow,#bkList')];
+  els.forEach(e=>e.disabled=true);
+  segar.then(v=>{
+    if(tk!==state.navTicket)return;
+    if(JSON.stringify(v)!==JSON.stringify(lama))paintSettings(v);
+    else els.forEach(e=>e.disabled=false);
+  }).catch(e=>{if(tk===state.navTicket)toast(e.message+' Buka ulang menu Pengaturan.')});
+}
+function paintSettings(v){
   const yn=(n,cur,a,b)=>`<select name="${n}">${opt(a[0],a[1],cur!==b[0])}${opt(b[0],b[1],cur===b[0])}</select>`;
   $('adminContent').innerHTML=pageHead('Pengaturan','Identitas sekolah tampil di halaman login, panel siswa, ujian, dan kartu peserta.')
   +`<div class="panel form-panel"><h3>Tampilan</h3><p class="tiny muted" style="margin:0">Pilih tema aplikasi. Perubahan langsung berlaku dan tersimpan di browser perangkat ini.</p><div class="theme-grid" id="themeGrid">${THEMES.map(t=>`<button type="button" class="theme-opt${getTheme()===t[0]?' on':''}" data-theme-pick="${t[0]}"><div class="theme-prev ${t[3]}"><i></i><span><em></em><em></em><em></em></span></div><b>${t[1]}</b><small>${t[2]}</small></button>`).join('')}</div></div>
@@ -2032,10 +2063,10 @@ async function renderSettings(tk){
   ${v.triggerSesi?'':'<div class="notice">Penutupan otomatis sesi ujian belum terpasang. Jalankan <b>pasangTriggerSesi()</b> sekali dari editor Apps Script.</div>'}`;
   $('themeGrid').onclick=e=>{const b=e.target.closest('[data-theme-pick]');if(!b)return;setTheme(b.dataset.themePick);document.querySelectorAll('#themeGrid .theme-opt').forEach(x=>x.classList.toggle('on',x===b));toast('Tema diterapkan: '+(THEMES.find(x=>x[0]===b.dataset.themePick)||[])[1])};
   const F=$('setForm'),lp=()=>{const u=F.elements.LOGO_URL.value.trim();$('logoPrev').innerHTML=u?`<img src="${esc(driveUrl(u))}" alt="" onerror="this.replaceWith(document.createTextNode('✕'))">`:'—'};lp();F.elements.LOGO_URL.oninput=debounce(lp,400);
-  F.onsubmit=async e=>{e.preventDefault();const x=Object.fromEntries(new FormData(F));try{await call('apiSaveSettings',state.token,x);toast('Pengaturan tersimpan');await loadBranding()}catch(err){toast(err.message)}};
-  $('bkKeep').onchange=async()=>{try{await call('apiSaveSettings',state.token,{BACKUP_SIMPAN:$('bkKeep').value});toast('Tersimpan')}catch(err){toast(err.message)}};
-  $('bkDaily').onchange=async()=>{try{const r=await call('apiBackupTrigger',state.token,!!$('bkDaily').value);toast(r.harian?'Backup harian aktif':'Backup harian dimatikan')}catch(err){toast(err.message)}};
-  $('bkNow').onclick=async()=>{const b=$('bkNow');b.disabled=true;toast('Membuat backup...');try{const r=await call('apiBackupNow',state.token);$('bkLast').textContent=String(r.nama).replace('Backup CBT TKA SD ','');$('bkInfo').innerHTML=`<div class="info-box">Backup dibuat: <a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.nama)}</a>${r.dihapus?` · ${r.dihapus} backup lama dihapus`:''}</div>`}catch(err){$('bkInfo').innerHTML=`<div class="notice">${esc(err.message)}</div>`}b.disabled=false};
+    F.onsubmit=async e=>{e.preventDefault();const x=Object.fromEntries(new FormData(F)),b=F.querySelector('button.primary');b.disabled=true;toast('Menyimpan...');try{await call('apiSaveSettings',state.token,x);setCachePatch(x);toast('Pengaturan tersimpan');loadBranding()}catch(err){toast(err.message)}b.disabled=false};
+  $('bkKeep').onchange=async()=>{const n=$('bkKeep').value;try{await call('apiSaveSettings',state.token,{BACKUP_SIMPAN:n});setCachePatch({BACKUP_SIMPAN:n});toast('Tersimpan')}catch(err){toast(err.message)}};
+  $('bkDaily').onchange=async()=>{try{const r=await call('apiBackupTrigger',state.token,!!$('bkDaily').value);setCachePatch({backupHarian:r.harian});toast(r.harian?'Backup harian aktif':'Backup harian dimatikan')}catch(err){toast(err.message)}};
+  $('bkNow').onclick=async()=>{const b=$('bkNow');b.disabled=true;toast('Membuat backup...');try{const r=await call('apiBackupNow',state.token),t=String(r.nama).replace('Backup CBT TKA SD ','');setCachePatch({BACKUP_TERAKHIR:t});$('bkLast').textContent=t;$('bkInfo').innerHTML=`<div class="info-box">Backup dibuat: <a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.nama)}</a>${r.dihapus?` · ${r.dihapus} backup lama dihapus`:''}</div>`}catch(err){$('bkInfo').innerHTML=`<div class="notice">${esc(err.message)}</div>`}b.disabled=false};
   $('bkList').onclick=async()=>{try{const r=await call('apiBackupList',state.token);$('bkInfo').innerHTML=r.files.length?`<div class="info-box"><a href="${esc(r.folderUrl)}" target="_blank" rel="noopener">Buka folder backup</a>${table(['Nama file','Dibuat'],r.files.map(f=>[`<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.nama)}</a>`,dateText(f.tanggal)]))}</div>`:'<div class="info-box">Belum ada backup.</div>'}catch(err){$('bkInfo').innerHTML=`<div class="notice">${esc(err.message)}</div>`}};
 }
 
