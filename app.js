@@ -1091,6 +1091,18 @@ $('adminContent').addEventListener('click',async e=>{
     }
     else if(act==='dlakun'){downloadAkun()}
     else if(act==='detail'){await detailHasil(id)}
+      else if(act==='resetujian'){
+      const rec=((state.hasil||{}).rows||[]).find(r=>r.SesiID===id)||{};
+      if(!await confirmBox('Reset ujian',`Reset ujian <b>${esc(rec.namaSiswa||'siswa ini')}</b> (${esc(rec.MataPelajaran||'-')}, nilai ${esc(rec.Nilai??'-')})? Hasil ini dihapus dari rekap dan siswa mengerjakan ulang dari awal.`,'Reset ujian',true))return;
+      b.disabled=true;
+      try{
+        const r=await call('apiResetUjian',state.token,id);
+        state.hasilCache={};state.jrCache={};state.dash=null;
+        await loadResults(true);
+        if(r.jadwalTutup)await alertBox('Ujian direset','Jadwalnya sudah berakhir atau nonaktif. Perpanjang waktu selesai di menu <b>Jadwal Ujian</b> agar siswa bisa mengulang.');
+        else toast('Ujian direset. Siswa bisa mulai lagi.');
+      }finally{b.disabled=false}
+    }
     else if(act==='qtpl'){downloadQuestionTemplate()}
     else if(act==='clearqimport'){state.qImportRes=null;renderQuestions()}
     else if(act==='clearimport'){state.importRes=null;renderStudents()}
@@ -1478,7 +1490,7 @@ function paintResults(){
   const sf=hasilSF(),terfilter=cari||Object.keys(sf).some(k=>sf[k]!=='');
   const filters2=`<div class="sf"><div class="sf-grid auto"><div><label>Mata pelajaran</label><select id="fMapel">${opt('','Semua',!F.mapel)}${(typeof mapelList==='function'?mapelList():[]).map(m=>opt(m,m,F.mapel===m)).join('')}</select></div><div><label>Nilai dari</label><input id="fNMin" type="number" min="0" max="100" step="any" placeholder="0" value="${esc(F.nilaiMin??'')}"></div><div><label>Nilai sampai</label><input id="fNMax" type="number" min="0" max="100" step="any" placeholder="100" value="${esc(F.nilaiMax??'')}"></div><div><label>Pelanggaran</label><select id="fPlg">${opt('','Semua',!F.plg)}${opt('ada','Ada pelanggaran',F.plg==='ada')}${opt('tidak','Tanpa pelanggaran',F.plg==='tidak')}</select></div><div><label>Selesai dari</label><input id="fT1" type="date" value="${esc(F.tgl1||'')}"></div><div><label>Selesai sampai</label><input id="fT2" type="date" value="${esc(F.tgl2||'')}"></div></div><div class="sf-quick"><span class="t">Cepat</span><button type="button" class="sf-chip" data-hq="0">Hari ini</button><button type="button" class="sf-chip" data-hq="7">7 hari terakhir</button><button type="button" class="sf-chip" data-hq="30">30 hari terakhir</button></div><div class="sf-act">${hasilChips(F,ad)}</div></div>`;
   $('adminContent').innerHTML=pageHead('Hasil ujian','Menampilkan '+rows.length+' dari '+h.total+' hasil'+(terfilter?' (terfilter)':' terbaru')+'. Klik Detail untuk melihat jawaban siswa.')+filters+filters2
-  +`<div class="panel table-panel"><h3>Rekap hasil</h3>${table(['Nama Siswa','Kelas','Mata Pelajaran','Benar','Salah','Kosong','Nilai','Pelanggaran','Waktu selesai','Aksi'],rows.map(x=>[esc(x.namaSiswa),esc(x.namaKelas),esc(x.MataPelajaran),x.JumlahBenar,x.JumlahSalah,x.JumlahKosong,x.Nilai,Number(x.Pelanggaran)?`<span class="pill off">${Number(x.Pelanggaran)}×</span>`:'<span class="muted">0</span>',dateText(x.WaktuSelesai),`<button class="btn light mini" data-act="detail" data-id="${esc(x.SesiID)}">Detail</button>`]))}${!cari&&h.rows.length<h.total?'<div class="center" style="margin-top:14px"><button class="btn light" onclick="loadResults()">Muat lebih banyak</button></div>':''}</div>`;
+  +`<div class="panel table-panel"><h3>Rekap hasil</h3>${table(['Nama Siswa','Kelas','Mata Pelajaran','Benar','Salah','Kosong','Nilai','Pelanggaran','Waktu selesai','Aksi'],rows.map(x=>[esc(x.namaSiswa),esc(x.namaKelas),esc(x.MataPelajaran),x.JumlahBenar,x.JumlahSalah,x.JumlahKosong,x.Nilai,Number(x.Pelanggaran)?`<span class="pill off">${Number(x.Pelanggaran)}×</span>`:'<span class="muted">0</span>',dateText(x.WaktuSelesai),`<button class="btn light mini" data-act="detail" data-id="${esc(x.SesiID)}">Detail</button>`+(isGuru()?'':` <button class="btn danger mini" data-act="resetujian" data-id="${esc(x.SesiID)}">Reset</button>`)]))}${!cari&&h.rows.length<h.total?'<div class="center" style="margin-top:14px"><button class="btn light" onclick="loadResults()">Muat lebih banyak</button></div>':''}</div>`;
   const gather=()=>({jadwalId:$('fJadwal').value,kelasId:$('fKelas').value,siswa:$('fSiswa').value.trim(),mapel:$('fMapel').value,nilaiMin:$('fNMin').value,nilaiMax:$('fNMax').value,plg:$('fPlg').value,tgl1:$('fT1').value,tgl2:$('fT2').value});
   const apply=()=>{state.hasilFilter=gather();loadResults(true)};
   ['fMapel','fNMin','fNMax','fPlg','fT1','fT2'].forEach(id=>{$(id).onchange=apply});
