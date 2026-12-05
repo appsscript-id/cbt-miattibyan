@@ -2309,24 +2309,25 @@ function examSummary(){
   set('emAns',a);set('emTot',n);const b=$('emBar');if(b)b.style.width=(n?Math.round(a/n*100):0)+'%';
   const ns=$('navSummary');if(ns)ns.innerHTML=`<div class="ns-a"><b>${a}</b><span>Terjawab</span></div><div class="ns-r"><b>${r}</b><span>Ragu-ragu</span></div><div><b>${n-a}</b><span>Kosong</span></div>`;
 }
-/* Pratinjau kamera dipindah ke kolom navigasi (layar lebar) agar besar dan tidak menutupi soal */
-function dockCam(){const n=document.querySelector('#examView .question-nav'),b=$('camBox');if(n&&b&&b.parentNode!==n)n.insertBefore(b,n.firstChild);$('examView').classList.toggle('no-cam',!b||b.classList.contains('hidden'))}
-const EXAM_ZOOM_KEY='cbt_exam_zoom';
-function applyExamZoom(){let z=1;try{z=Number(localStorage.getItem(EXAM_ZOOM_KEY))||1}catch(e){}$('examView').style.setProperty('--z',z)}
-function examZoom(delta){let z=1;try{z=Number(localStorage.getItem(EXAM_ZOOM_KEY))||1}catch(e){}z=Math.min(1.5,Math.max(.85,Math.round((z+delta)*100)/100));try{localStorage.setItem(EXAM_ZOOM_KEY,String(z))}catch(e){}applyExamZoom()}
-$('fsUp').onclick=()=>examZoom(.1);$('fsDown').onclick=()=>examZoom(-.1);
-document.addEventListener('keydown',e=>{
-  if(e.ctrlKey||e.altKey||e.metaKey||e.shiftKey)return;
-  if(!state.exam||guard.submitting||$('examView').classList.contains('hidden'))return;
-  if(!$('modal').classList.contains('hidden')||!$('guard').classList.contains('hidden')||!$('countdown').classList.contains('hidden'))return;
-  const t=e.target&&e.target.tagName;if(t==='INPUT'||t==='TEXTAREA'||t==='SELECT')return;
-  const k=e.key;
-  if(k==='ArrowRight'){if(!finishMode()){e.preventDefault();$('nextBtn').click()}}
-  else if(k==='ArrowLeft'){if(!$('prevBtn').disabled){e.preventDefault();$('prevBtn').click()}}
-  else if(k==='r'||k==='R'){e.preventDefault();$('markBtn').click()}
-  else if(/^[a-fA-F]$/.test(k)){const o=document.querySelectorAll('#options .option')[k.toUpperCase().charCodeAt(0)-65];if(o){e.preventDefault();o.click()}}
+/* Layar lebar: kamera di kolom navigasi. HP: melayang di pojok kanan bawah. */
+function dockCam(){
+  const n=document.querySelector('#examView .question-nav'),b=$('camBox');
+  if(n&&b){
+    const target=window.innerWidth>=900?n:document.body;
+    if(b.parentNode!==target){
+      if(target===n)n.insertBefore(b,n.firstChild);else target.appendChild(b);
+    }
+    camPlay();   // video bisa berhenti setelah dipindah
+  }
+  $('examView').classList.toggle('no-cam',!b||b.classList.contains('hidden'));
+}
+function camPlay(){const v=$('camVideo');if(v&&v.srcObject){const p=v.play();if(p&&p.catch)p.catch(()=>{})}}
+window.addEventListener('resize',()=>{if(state.exam)dockCam()});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden||!state.exam||guard.submitting||cam.absent||!KAMERA.aktif)return;
+  if(camLive())camPlay();
+  else camStart().then(ok=>{if(!ok)camLost()});
 });
-
 /* ---------- Heartbeat: sinyal "masih terhubung" dari siswa ke server tiap 30 detik selama ujian ---------- */
 const HB_MS=30000;
 function hbSend(){
@@ -2523,7 +2524,7 @@ window.addEventListener('blur',()=>{setTimeout(()=>{if(!document.hidden&&!docume
       if(ei&&ei.jadwalId){
         try{
           state.exam=await call('apiStartExam',state.token,ei.jadwalId,ei.token||'');
-          state.questionIndex=0;state.stimShown=null;await camStart();show('examView');renderQuestion();startTimer();guardStart();
+          state.questionIndex=0;state.stimShown=null;await refreshKameraMode();await camStart();show('examView');renderQuestion();startTimer();guardStart();window.scrollTo(0,0);
           return;
         }catch(e){
           if(/Sesi (berakhir|login)/i.test(e.message))throw e;
