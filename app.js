@@ -329,7 +329,14 @@ async function adminPage(page,force){
   try{
     const PD={dashboard:['siswa','kelas','jadwal','paket'],students:['siswa','kelas'],classes:['kelas','siswa'],questions:['soal','opsi','stimulus'],stimulus:['stimulus','soal'],packages:['paket','soal','stimulus','jadwal'],schedules:['paket','jadwal'],results:['jadwal','kelas','siswa','paket'],cards:['kelas','siswa'],teachers:['soal','paket','stimulus']};
     const tk=state.navTicket=(state.navTicket||0)+1;clearInterval(state.dashTimer);
-    if(force||!state.adminData)state.adminData={};
+    /* setelah simpan/hapus, hanya data yang berubah yang diambil ulang */
+    const UBAH={students:['siswa'],classes:['kelas'],questions:['soal','opsi','stimulus'],stimulus:['stimulus'],packages:['paket'],schedules:['jadwal']};
+    if(!state.adminData)state.adminData={};
+    else if(force){
+      const sisa={...state.adminData};
+      (UBAH[page]||Object.keys(sisa)).forEach(k=>delete sisa[k]);
+      state.adminData=sisa;
+    }
     if(page==='dashboard'&&!state.dash)$('adminContent').innerHTML='<div class="empty">Memuat data...</div>';
     if(page==='dashboard'){state._dashPre=callTO(45000,'apiAdminDashboard',state.token);state._dashPre.catch(()=>{})}   // dimuat bersamaan dengan data admin, tidak berurutan
     const need=(PD[page]||[]).filter(k=>!(k in state.adminData));
