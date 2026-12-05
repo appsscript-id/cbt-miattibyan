@@ -742,7 +742,7 @@ function paintDashboard(d){
   trackLive(d);
   const off=dOff(d),ada=d.totalHasil>0;
   const jad=(d.jadwalAktif||[]).length?`<div class="panel table-panel dash-block"><div class="list-head"><h3>Jadwal berlangsung</h3><span class="muted tiny">Bacakan token ini kepada peserta</span></div><div class="token-grid">${d.jadwalAktif.map(j=>`<div class="token-card"><div class="muted tiny">${esc(j.nama)}</div><div class="token-big">${esc(j.token||'—')}</div><div class="muted tiny">${j.token?'':'tanpa token · '}selesai ${dateText(j.selesai)}</div></div>`).join('')}</div></div>`:'';
-  const live=(d.live||[]).length?`<div id="dashLive" class="panel table-panel dash-block"><div class="list-head"><h3>Sedang ujian (${d.live.length})</h3><button class="btn light small-btn" onclick="refreshDashboard(true)">↻ Muat ulang</button></div>${table(['Nama','Kelas','Jadwal','Status','Progres','Sisa waktu','Pelanggaran'],d.live.map(x=>[esc(x.nama),esc(x.kelas),esc(x.jadwal),statusPill(x,off),`<div class="mini-prog"><span style="width:${x.total?Math.round(x.terjawab/x.total*100):0}%"></span></div><span class="tiny">${x.terjawab}/${x.total}</span>`,`<span data-until="${x.selesaiMs-off}">${sisaText(x.selesaiMs-(Date.now()+off))}</span>`,x.pelanggaran?`<span class="pill off">${x.pelanggaran}×</span>`:'<span class="muted">0</span>']))}<p class="tiny muted">Diperbarui otomatis tiap 30 detik.</p></div>`:'';
+  const live=(d.live||[]).length?`<div id="dashLive" class="panel table-panel dash-block"><div class="list-head"><h3>Sedang ujian (${d.live.length})</h3><button class="btn light small-btn" onclick="refreshDashboard(true)">↻ Muat ulang</button></div>${table(['Nama','Kelas','Jadwal','Status','Progres','Sisa waktu','Pelanggaran','Aksi'],d.live.map(x=>[esc(x.nama),esc(x.kelas),esc(x.jadwal),statusPill(x,off),`<div class="mini-prog"><span style="width:${x.total?Math.round(x.terjawab/x.total*100):0}%"></span></div><span class="tiny">${x.terjawab}/${x.total}</span>`,`<span data-until="${x.selesaiMs-off}">${sisaText(x.selesaiMs-(Date.now()+off))}</span>`,x.pelanggaran?`<span class="pill off">${x.pelanggaran}×</span>`:'<span class="muted">0</span>',isGuru()?'-':`<button type="button" class="btn light mini" onclick="tambahWaktu('${esc(x.sesiId)}')">+ Waktu</button>`]))}<p class="tiny muted">Diperbarui otomatis tiap 30 detik.</p></div>`:'';
   const S=['0–9','10–19','20–29','30–39','40–49','50–59','60–69','70–79','80–89','90–100'];
   const H=(d.harian||[]).map(x=>{const [y,mo,da]=String(x.tanggal).slice(0,10).split('-').map(Number),t=new Date(y,mo-1,da);return {l:String(da),v:x.n,tip:t.toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long'})+': '+x.n+' ujian selesai'}});
   const charts=ada?`<div class="chart-grid">
@@ -2296,7 +2296,20 @@ document.addEventListener('keydown',e=>{
 
 /* ---------- Heartbeat: sinyal "masih terhubung" dari siswa ke server tiap 30 detik selama ujian ---------- */
 const HB_MS=30000;
-function hbSend(){const ex=state.exam;if(!ex||guard.submitting||!state.token)return;call('apiHeartbeat',state.token,ex.sessionId).catch(()=>{})}
+function hbSend(){
+  const ex=state.exam;if(!ex||guard.submitting||!state.token)return;
+  call('apiHeartbeat',state.token,ex.sessionId).then(r=>{
+    if(state.exam!==ex||guard.submitting||!r)return;
+    const beda=(r.tambahan||0)-(ex.tambahan||0);
+    if(beda>0){ex.tambahan=r.tambahan;ex.duration+=beda;ex.serverNow=r.t;startTimer();toast('Waktu ujian ditambah '+beda+' menit.')}
+  }).catch(()=>{});
+}
+async function tambahWaktu(sesiId){
+  const v=await promptBox('Tambah waktu ujian','Berapa menit tambahan untuk siswa ini? (1–60)','Contoh: 10','Tambah');
+  if(v===null)return;
+  try{const r=await call('apiTambahWaktu',state.token,sesiId,Number(v));toast('Waktu ditambah. Total tambahan '+r.total+' menit.');refreshDashboard(true,true)}
+  catch(e){toast(e.message)}
+}
 function hbVis(){if(document.visibilityState==='visible')hbSend()}
 function hbStart(){hbStop();hbSend();state.hbTimer=setInterval(hbSend,HB_MS);document.addEventListener('visibilitychange',hbVis);window.addEventListener('online',hbSend)}
 function hbStop(){clearInterval(state.hbTimer);state.hbTimer=null;document.removeEventListener('visibilitychange',hbVis);window.removeEventListener('online',hbSend)}
