@@ -295,7 +295,7 @@ window.alert=m=>{try{toast(String(m))}catch(e){}};
 $('loginForm').addEventListener('submit',async e=>{e.preventDefault();try{const r=await call('apiLogin',$('username').value,$('password').value,$('loginRole').value);state.token=r.token;state.profile=r.profile;saveSess();if(r.profile.role==='SISWA'){await loadStudent(r);}else{ applyRoleUI();$('adminName').textContent=r.profile.nama;$('adminAvatar').textContent=(r.profile.nama||'A').charAt(0).toUpperCase();show('adminView');await adminPage('dashboard');}}catch(err){toast(err.message)}});
 $('adminLogout').onclick=logout;$('studentLogout').onclick=logout;
 $('studentPw').onclick=()=>openModal('Ganti password',`<form id="spwForm" class="form-grid one-col"><div><label>Password lama</label><input type="password" name="lama" required autocomplete="current-password"></div><div><label>Password baru (min. 6 karakter)</label><input type="password" name="baru" required minlength="6" autocomplete="new-password"></div><div><label>Ulangi password baru</label><input type="password" name="baru2" required minlength="6" autocomplete="new-password"></div><div class="form-actions"><button class="btn primary">Simpan password</button></div></form>`);
-async function logout(){try{await call('apiLogout',state.token)}catch(e){}clearSess();camStop();hbStop();state.token=null;state.profile=null;state.exam=null;state.dash=null;state.hasil=null;state.adminData=null;state.list={};SEL.soal.clear();state.edit={};state.importPrev=null;state.importRes=null;state.hasilFilter={jadwalId:'',kelasId:''};state.qImportPrev=null;state.qImportRes=null;state.pkg=null;state.kartu=null;state.lastActive=null;state.jrCache={};state.jrBusy={};state.jrErr={};state.jrStart={};state.navTicket=(state.navTicket||0)+1;state.dashBusy=0;closeModal();clearInterval(state.timer);clearInterval(state.dashTimer);guardStop();show('loginView');$('loginForm').reset()}
+async function logout(){try{await call('apiLogout',state.token)}catch(e){}clearSess();camStop();hbStop();state.token=null;state.profile=null;state.exam=null;state.dash=null;state.hasil=null;state.hasilCache={};state._guruPre=null;state.adminData=null;state.list={};SEL.soal.clear();state.edit={};state.importPrev=null;state.importRes=null;state.hasilFilter={jadwalId:'',kelasId:''};state.qImportPrev=null;state.qImportRes=null;state.pkg=null;state.kartu=null;state.lastActive=null;state.jrCache={};state.jrBusy={};state.jrErr={};state.jrStart={};state.navTicket=(state.navTicket||0)+1;state.dashBusy=0;closeModal();clearInterval(state.timer);clearInterval(state.dashTimer);guardStop();show('loginView');$('loginForm').reset()}
 $('adminNav').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b)adminPage(b.dataset.page)});
 /* ---------- Navigasi HP: menu bawah + panel semua menu ---------- */
 function sheetMenu(open){const m=$('menuSheet');if(!m)return;m.classList.toggle('open',open);document.body.classList.toggle('no-scroll',open);if(open){$('sheetName').textContent=$('adminName').textContent;$('sheetAvatar').textContent=$('adminAvatar').textContent}}
@@ -333,6 +333,7 @@ async function adminPage(page,force){
     if(page==='dashboard'&&!state.dash)$('adminContent').innerHTML='<div class="empty">Memuat data...</div>';
     if(page==='dashboard'){state._dashPre=callTO(45000,'apiAdminDashboard',state.token);state._dashPre.catch(()=>{})}   // dimuat bersamaan dengan data admin, tidak berurutan
     const need=(PD[page]||[]).filter(k=>!(k in state.adminData));
+    const guruAwal=(page==='teachers'&&!isGuru()&&!state.adminData.guru)?mintaGuru():null;   // daftar guru diminta bersamaan dengan data lain
     if(need.length){
       $('adminContent').innerHTML='<div class="empty">Memuat data...</div>';
       const hasilAwal=page==='results'?mintaHasil():null;   // daftar hasil diminta bersamaan, tidak menunggu data lain
@@ -340,6 +341,7 @@ async function adminPage(page,force){
       if(tk!==state.navTicket)return;
       state._hasilPre=hasilAwal;
     }
+    state._guruPre=guruAwal;
     if(page==='dashboard')await renderDashboard(tk);
     if(page==='students')renderStudents();
     if(page==='classes')renderClasses();
@@ -352,8 +354,17 @@ async function adminPage(page,force){
     if(page==='cards')renderCards();
     if(page==='teachers')await renderTeachers(tk);
     if(page==='settings')await renderSettings(tk);
-    if(page==='dashboard'&&tk===state.navTicket)ambilAdmin(['soal','opsi','stimulus']).catch(()=>{});   // siapkan Bank Soal di belakang layar
+    if(page==='dashboard'&&tk===state.navTicket){
+      ambilAdmin(['soal','opsi','stimulus']).catch(()=>{});   // siapkan Bank Soal di belakang layar
+      prefetchAdmin();                                        // siapkan Data Guru & Hasil Ujian di belakang layar
+    }
   }catch(e){toast(e.message)}
+}
+function prefetchAdmin(){
+  const ad=state.adminData;if(!ad)return;
+  if(!isGuru()&&!ad.guru)mintaGuru().then(l=>{ad.guru=l}).catch(()=>{});
+  const HC=state.hasilCache=state.hasilCache||{},key=hasilKey();
+  if(!HC[key])mintaHasil().then(r=>{if(r&&r.rows)HC[key]={rows:r.rows,total:r.total}}).catch(()=>{});
 }
 function chartBars(items,opt={}){
   const max=Math.max(1,...items.map(x=>x.v)),showVal=items.length<=14;
@@ -1424,11 +1435,18 @@ function mintaHasil(){
   const cari=String((state.hasilFilter||{}).siswa||'').trim();
   const p=call('apiHasilPage',state.token,cari?100:30,0,hasilSF());p.catch(()=>{});return p;
 }
+function hasilKey(){return JSON.stringify(hasilSF())+'|'+String((state.hasilFilter||{}).siswa||'').trim()}
+const diHasil=()=>{const b=document.querySelector('#adminView [data-page].active');return !!b&&b.dataset.page==='results'};
 async function loadResults(reset){
   const awal=state._hasilPre;state._hasilPre=null;
-  if(reset||!state.hasil){state.hasil={rows:[],total:0};$('adminContent').innerHTML='<div class="empty">Memuat data...</div>'}
+  const HC=state.hasilCache=state.hasilCache||{},key=hasilKey(),baru=!!(reset||!state.hasil),hit=reset?HC[key]:null;
+  let H=baru?{rows:[],total:0}:state.hasil;
+  if(baru){
+    if(hit){state.hasil={rows:hit.rows.slice(),total:hit.total};paintResults()}      // langsung tampil dari cache, lalu disegarkan
+    else{state.hasil=H;$('adminContent').innerHTML='<div class="empty">Memuat data...</div>'}
+  }
   try{
-    const cari=String((state.hasilFilter||{}).siswa||'').trim(),sf=hasilSF(),H=state.hasil;
+    const cari=String((state.hasilFilter||{}).siswa||'').trim(),sf=hasilSF();
     let r=await ((reset&&awal)||call('apiHasilPage',state.token,cari?100:30,H.rows.length,sf));
     if(!r)throw new Error('Data dari server kosong. Deploy ulang web app dengan versi baru.');
     H.rows=H.rows.concat(r.rows);H.total=r.total;
@@ -1438,8 +1456,10 @@ async function loadResults(reset){
       if(!r||!r.rows||!r.rows.length)break;
       H.rows=H.rows.concat(r.rows);H.total=r.total;
     }
-    paintResults();
-  }catch(e){toast(e.message)}
+    if(baru)HC[key]={rows:H.rows.slice(),total:H.total};
+    if(hit&&(key!==hasilKey()||!diHasil()))return;      // pengguna sudah pindah menu / ganti filter saat penyegaran
+    state.hasil=H;paintResults();
+  }catch(e){if(!hit)toast(e.message)}
 }
 function paintResults(){
   const h=state.hasil,ad=state.adminData||{},F=state.hasilFilter||{};
@@ -2030,13 +2050,17 @@ function applyRoleUI(){
   const rl=$('adminRoleLabel');if(rl)rl.textContent=g?('Guru · '+(myMapel().join(', ')||'-')):'Administrator';
 }
 /* Halaman Data Guru (khusus admin) */
-async function renderTeachers(tk){
+function mintaGuru(){const p=call('apiListGuru',state.token);p.catch(()=>{});return p}
+async function renderTeachers(tk,tanpaSegar){
   const ed=state.edit.guru,v=ed||{};
-  $('adminContent').innerHTML='<div class="empty">Memuat data guru...</div>';
-  let list;
-  try{list=await call('apiListGuru',state.token)}catch(e){toast(e.message);return}
-  if(tk!==undefined&&tk!==state.navTicket)return;
-  state.adminData.guru=list;
+  const pre=state._guruPre;state._guruPre=null;
+  let list=state.adminData.guru,dariCache=!!list;
+  if(!list){
+    $('adminContent').innerHTML='<div class="empty">Memuat data guru...</div>';
+    try{list=await (pre||mintaGuru())}catch(e){toast(e.message);return}
+    if(tk!==undefined&&tk!==state.navTicket)return;
+    state.adminData.guru=list;
+  }
   const pilih=new Set(v.mapel||[]),semua=mapelList();
   pilih.forEach(m=>{if(semua.indexOf(m)<0)semua.push(m)});
   const boxes=semua.map(m=>`<label class="chk"><input type="checkbox" name="mapel" value="${esc(m)}"${pilih.has(m)?' checked':''}><span>${esc(m)}</span></label>`).join('');
@@ -2046,13 +2070,21 @@ async function renderTeachers(tk){
     g=>[esc(g.nama),`<span class="k-mono">${esc(g.username)}</span>`,g.mapel.map(m=>`<span class="pill">${esc(m)}</span>`).join(' '),pillStatus(g.status),actBtns('guru',g.id,g.status)],
     gOpts('guru',gcGuru(list)));
   paintList('guru');
+  if(dariCache&&!tanpaSegar){   // tampil dulu dari cache, data terbaru menyusul di belakang layar
+    const ad=state.adminData;
+    (pre||mintaGuru()).then(l=>{
+      const sama=JSON.stringify(l)===JSON.stringify(ad.guru);ad.guru=l;
+      const f=document.activeElement;
+      if(!sama&&tk===state.navTicket&&ad===state.adminData&&!(f&&f.closest&&f.closest('#guruForm')))renderTeachers(tk,true);
+    }).catch(()=>{});
+  }
   $('guruForm').onsubmit=async e=>{
     e.preventDefault();
     const f=e.target,mapel=[...f.querySelectorAll('input[name=mapel]:checked')].map(x=>x.value);
     String($('guruMapelBaru').value).split(',').map(x=>x.trim()).filter(Boolean).forEach(m=>mapel.push(m));
     const x={nama:f.nama.value,username:f.username.value,password:f.password.value,mapel};
     if(ed){x.id=ed.id;x.status=ed.status}
-    try{await call('apiSaveGuru',state.token,x);toast(ed?'Perubahan tersimpan':'Guru tersimpan');state.edit.guru=null;adminPage('teachers',true)}catch(err){toast(err.message)}
+    try{await call('apiSaveGuru',state.token,x);toast(ed?'Perubahan tersimpan':'Guru tersimpan');state.edit.guru=null;delete state.adminData.guru;adminPage('teachers')}catch(err){toast(err.message)}
   };
 }
 async function aksiGuru(act,id,to){
@@ -2065,7 +2097,7 @@ async function aksiGuru(act,id,to){
     if(!await confirmBox('Hapus akun guru',`Hapus permanen akun <b>${esc(rec.nama)}</b>? Soal dan paket buatannya tidak ikut terhapus.`,'Hapus',true))return;
     await call('apiDeleteGuru',state.token,rec.id);toast('Akun guru dihapus');
   }
-  await adminPage('teachers',true);
+  delete state.adminData.guru;await adminPage('teachers');
 }
 function renderAccount(){
   $('adminContent').innerHTML=pageHead(isGuru()?'Akun saya':'Akun administrator','Ganti password akun yang sedang digunakan.')
