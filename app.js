@@ -2242,6 +2242,7 @@ function renderAccount(){
 async function loadStudent(pre){
   const [d,results]=(pre&&pre.home)?[pre.home,pre.results]:await Promise.all([call('apiStudentHome',state.token),call('apiStudentResults',state.token)]);
   const p=d.profile||{},jad=d.jadwal||[],res=results||[];
+  state._stSig=stSig(d);   // tanda data beranda, dipakai pengecekan otomatis
   $('studentName').textContent=p.nama;
   const av=$('studentAvatar');if(av)av.textContent=String(p.nama||'S').trim().charAt(0).toUpperCase();
   show('studentView');
@@ -2619,3 +2620,27 @@ setTimeout(()=>document.documentElement.classList.remove('booting'),25000);   //
   document.addEventListener('touchend',end,{passive:true});
   document.addEventListener('touchcancel',end,{passive:true});
 })();
+
+/* ---------- Beranda siswa: cek perubahan otomatis (mis. admin mereset ujian) ----------
+   Tiap ±20 dtk dan saat siswa kembali ke aplikasi. Hanya 1 panggilan ringan; beranda digambar ulang
+   HANYA jika status jadwal berubah, jadi tidak ada kedipan. Tidak berjalan saat ujian, layar hasil, atau jendela terbuka. */
+const AUTO_MS=20000;
+const stSig=d=>JSON.stringify(((d&&d.jadwal)||[]).map(j=>[j.id,j.status,j.mulai||0]));
+const homeIdle=()=>!!state.token&&!!state.profile&&state.profile.role==='SISWA'&&!state.exam&&!state.starting&&!document.hidden
+  &&!$('studentView').classList.contains('hidden')&&$('examView').classList.contains('hidden')
+  &&!$('studentContent').classList.contains('rs-center')&&$('modal').classList.contains('hidden')&&!document.body.classList.contains('no-scroll');
+async function studentAutoRefresh(){
+  if(state.autoBusy||state._silent||!homeIdle()||navigator.onLine===false)return;
+  state.autoBusy=true;
+  try{
+    const d=await call('apiStudentHome',state.token);
+    if(!homeIdle()||stSig(d)===state._stSig)return;
+    const r=await call('apiStudentResults',state.token);
+    if(homeIdle())await loadStudent({home:d,results:r});
+  }catch(e){
+    if(/Sesi (berakhir|login)/i.test(e.message)&&homeIdle()){clearSess();state.token=null;state.profile=null;show('loginView');toast('Sesi berakhir. Silakan login kembali.')}
+  }finally{state.autoBusy=false}
+}
+(function loop(){setTimeout(()=>{studentAutoRefresh().finally(loop)},AUTO_MS+Math.round(Math.random()*4000-2000))})();   // jeda diacak agar tidak serempak
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(studentAutoRefresh,400)});
+window.addEventListener('online',()=>setTimeout(studentAutoRefresh,400));
