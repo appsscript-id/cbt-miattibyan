@@ -2083,7 +2083,7 @@ const GURU_PAGES=['dashboard','questions','stimulus','packages','schedules','res
 const isGuru=()=>!!(state.profile&&state.profile.role==='GURU');
 const myMapel=()=>(isGuru()&&Array.isArray(state.profile.mapel))?state.profile.mapel:[];
 function applyRoleUI(){
-  const g=isGuru();
+  const g=isGuru(); muatFoto();
   document.querySelectorAll('#adminView [data-admin-only]').forEach(el=>el.classList.toggle('hidden',g));
   const rl=$('adminRoleLabel');if(rl)rl.textContent=g?('Guru · '+(myMapel().join(', ')||'-')):'Administrator';
 }
@@ -2137,12 +2137,61 @@ async function aksiGuru(act,id,to){
   }
   delete state.adminData.guru;await adminPage('teachers');
 }
+/* ---------- Foto profil ---------- */
+const fotoKey=()=>'cbt_foto_'+((state.profile||{}).id||'');
+function paintAvatar(src){
+  ['adminAvatar','sheetAvatar'].forEach(id=>{const e=$(id);if(!e)return;
+    e.style.backgroundImage=src?`url("${src}")`:'';e.style.backgroundSize=src?'cover':'';e.style.color=src?'transparent':''});
+}
+function simpanFotoLokal(f){try{localStorage.setItem(fotoKey(),f)}catch(e){}paintAvatar(f)}
+function muatFoto(){
+  let f='';try{f=localStorage.getItem(fotoKey())||''}catch(e){}
+  paintAvatar(f);
+  const tok=state.token;if(!tok||state.fotoTok===tok)return;
+  state.fotoTok=tok;
+  call('apiGetMyPhoto',tok).then(r=>{if(state.token===tok)simpanFotoLokal(r.foto||'')}).catch(()=>{state.fotoTok=null});
+}
 function renderAccount(){
-  $('adminContent').innerHTML=pageHead(isGuru()?'Akun saya':'Akun administrator','Ganti password akun yang sedang digunakan.')
-  +`<div class="panel form-panel"><h3>Ganti password</h3><form id="pwForm" class="form-grid"><div class="wide"><label>Password lama *</label><input type="password" name="lama" required autocomplete="current-password"></div><div><label>Password baru * (min. 6 karakter)</label><input type="password" name="baru" required minlength="6" autocomplete="new-password"></div><div><label>Ulangi password baru *</label><input type="password" name="baru2" required minlength="6" autocomplete="new-password"></div><div class="form-actions"><button class="btn primary">Simpan password</button></div></form></div>`;
+  $('adminContent').innerHTML=pageHead(isGuru()?'Akun saya':'Akun administrator','Atur foto profil dan password akun yang sedang digunakan.')
+  +`<div class="panel form-panel"><h3>Foto profil</h3>
+    <input type="file" id="fpFile" accept="image/*">
+    <div id="fpEdit" class="hidden" style="margin-top:12px">
+      <canvas id="fpCanvas" width="192" height="192" style="width:220px;height:220px;border-radius:50%;touch-action:none;cursor:move;background:#eef1f6"></canvas>
+      <p class="tiny muted">Geser foto untuk mengatur posisi.</p>
+      <label>Perbesar</label><input type="range" id="fpZoom" min="1" max="3" step="0.01" value="1" style="max-width:260px">
+    </div>
+    <div class="form-actions"><button type="button" class="btn primary" id="fpSave" disabled>Simpan foto</button><button type="button" class="btn light" id="fpDel">Hapus foto</button></div></div>
+  <div class="panel form-panel"><h3>Ganti password</h3><form id="pwForm" class="form-grid"><div class="wide"><label>Password lama *</label><input type="password" name="lama" required autocomplete="current-password"></div><div><label>Password baru * (min. 6 karakter)</label><input type="password" name="baru" required minlength="6" autocomplete="new-password"></div><div><label>Ulangi password baru *</label><input type="password" name="baru2" required minlength="6" autocomplete="new-password"></div><div class="form-actions"><button class="btn primary">Simpan password</button></div></form></div>`;
+  const cv=$('fpCanvas'),g=cv.getContext('2d'),S=cv.width;
+  let im=null,z=1,x=0,y=0,drag=null;
+  const gambar=()=>{
+    if(!im)return;
+    const k=Math.max(S/im.width,S/im.height)*z,w=im.width*k,h=im.height*k;
+    x=Math.min(0,Math.max(S-w,x));y=Math.min(0,Math.max(S-h,y));
+    g.fillStyle='#fff';g.fillRect(0,0,S,S);g.drawImage(im,x,y,w,h);
+  };
+  $('fpFile').onchange=e=>{
+    const file=e.target.files[0];if(!file)return;
+    const url=URL.createObjectURL(file),i=new Image();
+    i.onload=()=>{URL.revokeObjectURL(url);im=i;z=1;$('fpZoom').value=1;
+      const k=Math.max(S/i.width,S/i.height);x=(S-i.width*k)/2;y=(S-i.height*k)/2;
+      $('fpEdit').classList.remove('hidden');$('fpSave').disabled=false;gambar()};
+    i.onerror=()=>{URL.revokeObjectURL(url);toast('File gambar tidak dapat dibaca.')};
+    i.src=url;
+  };
+  $('fpZoom').oninput=e=>{
+    if(!im)return;
+    const baru=Number(e.target.value),r=baru/z;
+    x=S/2-(S/2-x)*r;y=S/2-(S/2-y)*r;z=baru;gambar();
+  };
+  cv.onpointerdown=e=>{drag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId)};
+  cv.onpointermove=e=>{if(!drag)return;const s=S/cv.clientWidth;x+=(e.clientX-drag[0])*s;y+=(e.clientY-drag[1])*s;drag=[e.clientX,e.clientY];gambar()};
+  cv.onpointerup=cv.onpointercancel=()=>{drag=null};
+  const kirim=async(f,pesan)=>{try{toast('Menyimpan...');await call('apiSaveMyPhoto',state.token,f);simpanFotoLokal(f);toast(pesan)}catch(err){toast(err.message)}};
+  $('fpSave').onclick=()=>kirim(cv.toDataURL('image/jpeg',0.8),'Foto profil tersimpan');
+  $('fpDel').onclick=async()=>{if(await confirmBox('Hapus foto','Hapus foto profil?','Hapus',true))kirim('','Foto profil dihapus')};
   $('pwForm').onsubmit=async e=>{e.preventDefault();const x=Object.fromEntries(new FormData(e.target));if(x.baru!==x.baru2){toast('Password baru dan pengulangannya tidak sama.');return}try{await call('apiChangeAdminPassword',state.token,x.lama,x.baru);toast('Password berhasil diganti');e.target.reset()}catch(err){toast(err.message)}};
 }
-
 /* ---------- Siswa & ujian ---------- */
 async function loadStudent(pre){
   const [d,results]=(pre&&pre.home)?[pre.home,pre.results]:await Promise.all([call('apiStudentHome',state.token),call('apiStudentResults',state.token)]);
