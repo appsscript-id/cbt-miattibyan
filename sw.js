@@ -1,17 +1,18 @@
 /* Service worker CBT TKA SD
    - Halaman & aset aplikasi: "network first" (selalu ambil versi terbaru; cadangan dari cache bila offline)
+     Permintaan ke server memakai cache:'no-cache' agar cache HTTP browser/hosting tidak menyajikan file lama.
    - Pustaka CDN & font: dari cache dulu, diperbarui di belakang layar
    - Panggilan API (Apps Script / script.google.com) TIDAK PERNAH disimpan atau dicegat.
    Naikkan VERSI setiap kali file aplikasi diganti. */
-const VERSI = 'cbt-v1.8.37';
+const VERSI = 'cbt-v1.8.39';
 const SHELL = VERSI + '-shell';
 const CDN = VERSI + '-cdn';
-const ASET = ['./', 'index.html', 'style.css?v=1.8.37', 'app.js?v=1.8.37', 'pdf-hasil.js?v=1.8.37', 'pwa.js', 'manifest.webmanifest',
+const ASET = ['./', 'index.html', 'style.css?v=1.8.39', 'app.js?v=1.8.39', 'pdf-hasil.js?v=1.8.37', 'pwa.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-64.png'];
 const HOST_CDN = ['cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(SHELL).then(c => Promise.all(ASET.map(u => c.add(u).catch(() => {})))).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(SHELL).then(c => Promise.all(ASET.map(u => c.add(new Request(u, { cache: 'reload' })).catch(() => {})))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -33,7 +34,7 @@ self.addEventListener('fetch', e => {
 
   if (u.origin !== location.origin) return;               // selain itu (mis. Google Drive, API) tidak disentuh
 
-  e.respondWith(fetch(r).then(res => {
+  e.respondWith(fetch(r, { cache: 'no-cache' }).then(res => {   // no-cache = selalu cek ke server (304 bila tak berubah)
     if (res && res.ok) { const salin = res.clone(); caches.open(SHELL).then(c => c.put(r, salin)); }
     return res;
   }).catch(() => caches.match(r).then(hit => hit || (r.mode === 'navigate' ? caches.match('index.html').then(x => x || caches.match('./')) : Response.error()))));
