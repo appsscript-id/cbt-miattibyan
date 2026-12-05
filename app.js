@@ -694,6 +694,36 @@ function printHtmlA4(html,withMath,fileName,tanpaNomor){
     const balik=()=>{document.title=judulAsal;window.removeEventListener('afterprint',balik)};window.addEventListener('afterprint',balik);setTimeout(balik,120000)}
   Promise.all(imgs.map(i=>i.complete?1:new Promise(r=>{i.onload=i.onerror=r;setTimeout(r,2500)}))).then(()=>window.print());
 }
+/* Gaya berita acara khusus untuk pembuatan PDF */
+function gayaBaPdf(){
+  if($('baPdfStyle'))return;
+  const s=document.createElement('style');s.id='baPdfStyle';
+  s.textContent=`
+  #pdfStage .ba-doc{font:11pt/1.45 Arial,sans-serif;color:#000;text-align:left}
+  #pdfStage .ba-kop{display:flex;align-items:center;justify-content:center;gap:12px;text-align:center;border-bottom:3px double #000;padding-bottom:8px;margin-bottom:12px}
+  #pdfStage .ba-kop img{width:70px;height:70px;object-fit:contain}
+  #pdfStage .ba-doc h2{font-size:14pt;text-align:center;margin:8px 0 2px}
+  #pdfStage .ba-doc h3{font-size:12pt;text-align:center;margin:8px 0 2px}
+  #pdfStage .ba-doc h4{font-size:11pt;margin:12px 0 6px}
+  #pdfStage .ba-doc p{margin:6px 0}
+  #pdfStage .ba-sub{text-align:center}
+  #pdfStage .ba-tab{width:100%;border-collapse:collapse;margin:4px 0 8px}
+  #pdfStage .ba-tab th,#pdfStage .ba-tab td{border:1px solid #000;padding:4px 6px;font-size:10pt}
+  #pdfStage .ba-tab th,#pdfStage .ba-tab .tot{background:#eee;font-weight:bold}
+  #pdfStage .ba-tab .c{text-align:center}
+  #pdfStage .ba-kv td:first-child{width:45%}
+  #pdfStage .ba-lines i{display:block;height:26px;border-bottom:1px dotted #000}
+  #pdfStage .ba-sign{display:flex;justify-content:space-between;text-align:center;margin-top:24px}
+  #pdfStage .ba-sign>div{width:45%}
+  #pdfStage .ba-gap{height:70px}`;
+  document.head.appendChild(s);
+}
+function pilihBeritaAcara(html,nama){
+  openModal('Berita acara',`<p>Pilih keluaran untuk berita acara. Ukuran kertas <b>A4</b>.</p>
+    <div class="form-actions"><button type="button" class="btn primary" id="baCetak">🖨 Cetak</button><button type="button" class="btn light" id="baPdf">⬇ Simpan PDF</button></div>`);
+  $('baCetak').onclick=()=>{closeModal();printHtmlA4(html,false,nama)};
+  $('baPdf').onclick=()=>{closeModal();gayaBaPdf();simpanNaskahPdf(html,nama)};
+}
 async function beritaAcara(jid){
   try{
     jid=jid||(state.hasilFilter||{}).jadwalId;
@@ -734,7 +764,7 @@ async function beritaAcara(jid){
       <div class="ba-sign"><div><br>Pengawas Ujian<div class="ba-gap"></div>( ................................ )</div><div>${esc(kota?kota+', ':'')}${esc(tgl)}<br>Kepala Sekolah<div class="ba-gap"></div><b><u>${esc(set.KEPALA_SEKOLAH||'................................')}</u></b>${set.NIP_KEPALA?'<br>NIP. '+esc(set.NIP_KEPALA):''}</div></div>
       <div class="ba-break"></div>${kop}<h3>Lampiran: Daftar peserta</h3><p class="ba-sub">${esc(j.NamaJadwal)}</p>
       <table class="ba-tab"><thead><tr><th style="width:34px">No</th><th>Nama</th><th>Kelas</th><th>Status</th><th>Nilai</th><th>Pelanggaran</th></tr></thead><tbody>${R.list.map((x,i)=>`<tr><td class="c">${i+1}</td><td>${esc(x.s.NamaSiswa)}</td><td>${esc(x.kelas)}</td><td>${stLab(x)}</td><td class="c">${x.row?esc(x.row.Nilai):'-'}</td><td class="c">${x.row&&Number(x.row.Pelanggaran)?Number(x.row.Pelanggaran)+'×':'-'}</td></tr>`).join('')}</tbody></table></div>`;
-    printHtmlA4(html);
+      pilihBeritaAcara(html,'Berita Acara '+j.NamaJadwal);
   }catch(e){toast(e.message)}
 }
 
@@ -1941,8 +1971,11 @@ async function simpanNaskahPdf(html,nama){
     const root=stage.firstElementChild||stage,total=Math.ceil(stage.scrollHeight),top0=stage.getBoundingClientRect().top;
     /* titik potong halaman: blok soal tidak dipotong di tengah, kecuali satu blok lebih tinggi dari satu halaman */
     const starts=[0];let cur=0;
-    [...root.children].forEach(b=>{
+        /* tabel dipotong per baris; .ba-break memaksa halaman baru */
+    const unit=[...root.children].flatMap(c=>c.tagName==='TABLE'?[...c.querySelectorAll('tr')]:[c]);
+    unit.forEach(b=>{
       const r=b.getBoundingClientRect(),t=r.top-top0,bt=r.bottom-top0;
+      if(b.classList.contains('ba-break')){ if(t>cur+1){cur=t;starts.push(cur)} return; }
       if(bt-cur>H){
         if(t>cur+1){cur=t;starts.push(cur)}
         while(bt-cur>H){cur+=H;starts.push(cur)}
