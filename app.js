@@ -1488,13 +1488,13 @@ function mintaHasil(){
 }
 function hasilKey(){return JSON.stringify(hasilSF())+'|'+String((state.hasilFilter||{}).siswa||'').trim()}
 const diHasil=()=>{const b=document.querySelector('#adminView [data-page].active');return !!b&&b.dataset.page==='results'};
-async function loadResults(reset){
+async function loadResults(reset,silent){   // silent = segarkan diam-diam (tanpa 'Memuat data...' dan tanpa menampilkan cache lama)
   const awal=state._hasilPre;state._hasilPre=null;
-  const HC=state.hasilCache=state.hasilCache||{},key=hasilKey(),baru=!!(reset||!state.hasil),hit=reset?HC[key]:null;
+  const HC=state.hasilCache=state.hasilCache||{},key=hasilKey(),baru=!!(reset||!state.hasil),hit=(reset&&!silent)?HC[key]:null;
   let H=baru?{rows:[],total:0}:state.hasil;
   if(baru){
     if(hit){state.hasil={rows:hit.rows.slice(),total:hit.total};paintResults()}      // langsung tampil dari cache, lalu disegarkan
-    else{state.hasil=H;$('adminContent').innerHTML='<div class="empty">Memuat data...</div>'}
+    else if(!silent){state.hasil=H;$('adminContent').innerHTML='<div class="empty">Memuat data...</div>'}
   }
   try{
     const cari=String((state.hasilFilter||{}).siswa||'').trim(),sf=hasilSF();
@@ -1508,9 +1508,9 @@ async function loadResults(reset){
       H.rows=H.rows.concat(r.rows);H.total=r.total;
     }
     if(baru)HC[key]={rows:H.rows.slice(),total:H.total};
-    if(hit&&(key!==hasilKey()||!diHasil()))return;      // pengguna sudah pindah menu / ganti filter saat penyegaran
+    if((hit||silent)&&(key!==hasilKey()||!diHasil()))return;      // pengguna sudah pindah menu / ganti filter saat penyegaran
     state.hasil=H;paintResults();
-  }catch(e){if(!hit)toast(e.message)}
+  }catch(e){if(!hit&&!silent)toast(e.message)}
 }
 function paintResults(){
   const h=state.hasil,ad=state.adminData||{},F=state.hasilFilter||{};
@@ -2644,3 +2644,27 @@ async function studentAutoRefresh(){
 (function loop(){setTimeout(()=>{studentAutoRefresh().finally(loop)},AUTO_MS+Math.round(Math.random()*4000-2000))})();   // jeda diacak agar tidak serempak
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(studentAutoRefresh,400)});
 window.addEventListener('online',()=>setTimeout(studentAutoRefresh,400));
+
+/* ---------- Rekap hasil (admin/guru): hasil baru muncul otomatis ----------
+   Tiap ±15 dtk selama halaman Hasil ujian terbuka. Hanya 1 panggilan (halaman pertama);
+   tabel digambar ulang HANYA jika ada hasil baru/berubah/dihapus. Tidak berjalan saat mengetik, jendela terbuka, atau tab tersembunyi. */
+const HASIL_FAST=5000,HASIL_SLOW=15000,HASIL_WIN=120000;   // 5 dtk selama 2 menit sejak halaman dibuka/ada hasil baru, lalu 15 dtk
+const hasilSig=(rows,t)=>t+'|'+rows.map(x=>[x.SesiID,x.Nilai,x.Pelanggaran,x.JumlahBenar].join(':')).join(',');
+async function hasilAutoRefresh(force){
+  if(state.hasilBusy||!state.token||!state.profile||state.profile.role==='SISWA'||document.hidden||navigator.onLine===false)return;
+  if(!diHasil()||$('adminView').classList.contains('hidden')){state._hasilT0=Date.now();return}   // belum di halaman Hasil: mulai ulang 'masa cepat'
+  if(!state.hasil)return;
+  if(!$('modal').classList.contains('hidden')||document.body.classList.contains('no-scroll')||state._silent)return;
+  const ae=document.activeElement;if(ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)&&$('adminContent').contains(ae))return;
+  if(!force&&Date.now()-(state._hasilT0||0)>HASIL_WIN&&Date.now()-(state._hasilLast||0)<HASIL_SLOW)return;   // lewat masa cepat: cukup tiap 15 dtk
+  state.hasilBusy=true;state._hasilLast=Date.now();
+  try{
+    const key=hasilKey(),r=await mintaHasil();
+    if(!r||!r.rows||!state.hasil||!diHasil()||key!==hasilKey())return;
+    if(hasilSig(r.rows,r.total)===hasilSig(state.hasil.rows.slice(0,r.rows.length),state.hasil.total))return;
+    state._hasilT0=Date.now();   // ada perubahan: kembali ke 5 dtk
+    await loadResults(true,true);
+  }catch(e){}finally{state.hasilBusy=false}
+}
+(function loop(){setTimeout(()=>{hasilAutoRefresh().finally(loop)},HASIL_FAST+Math.round(Math.random()*1000-500))})();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){state._hasilT0=Date.now();setTimeout(()=>hasilAutoRefresh(true),400)}});
