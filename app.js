@@ -5,7 +5,8 @@ const $=id=>document.getElementById(id);
 const SK='cbt_sess',SK_PAGE='cbt_page',SK_EXAM='cbt_exam',sessMs=p=>((p&&p.role==='SISWA')?3:6)*3600*1000-60000;   // siswa 3 jam, admin 6 jam
 function saveSess(){try{localStorage.setItem(SK,JSON.stringify({token:state.token,profile:state.profile,at:Date.now()}))}catch(e){}}
 function clearSess(){state.setData=null;state._setJalan=null;try{localStorage.removeItem(SK);localStorage.removeItem(SK_PAGE);localStorage.removeItem(SK_EXAM);localStorage.removeItem('cbt_setcache')}catch(e){}}
-function saveExamInfo(id,tok){try{localStorage.setItem(SK_EXAM,JSON.stringify({jadwalId:id,token:tok}))}catch(e){}}
+function saveExamInfo(id,tok){try{localStorage.setItem(SK_EXAM,JSON.stringify({jadwalId:id,token:tok,qi:0}))}catch(e){}}
+function saveExamQi(i){try{const o=JSON.parse(localStorage.getItem(SK_EXAM)||'null');if(o&&o.jadwalId){o.qi=i;localStorage.setItem(SK_EXAM,JSON.stringify(o))}}catch(e){}}
 function clearExamInfo(){try{localStorage.removeItem(SK_EXAM)}catch(e){}}
 
 /* ---------- Kamera ujian ----------
@@ -2398,7 +2399,7 @@ const HINT={PGK:'Pilih SEMUA jawaban yang benar (bisa lebih dari satu).',BS:'Ten
 function renderQuestion(){
   const ex=state.exam,q=ex.questions[state.questionIndex];if(!q)return;
   $('examSubject').textContent=(ex.mapel?ex.mapel+' · ':'')+(ex.paket||'Ujian')+' · '+ex.questions.length+' soal';
-  if(state._qi!==state.questionIndex){state._qi=state.questionIndex;if(window.innerWidth>=900)window.scrollTo(0,0)}
+  if(state._qi!==state.questionIndex){state._qi=state.questionIndex;saveExamQi(state.questionIndex);if(window.innerWidth>=900)window.scrollTo(0,0)}
   $('questionCount').textContent=`Soal ${q.no} dari ${ex.questions.length}`;
   if(state.stimShown!==(q.stimulusId||'')){
     const s=q.stimulusId&&ex.stimuli&&ex.stimuli[q.stimulusId];
@@ -2424,7 +2425,18 @@ function renderQuestion(){
   $('numberGrid').onclick=e=>{const b=e.target.closest('[data-index]');if(b){state.questionIndex=Number(b.dataset.index);renderQuestion();scrollToQuestion()}};
   examSummary();
 }
-function scrollToQuestion(){if(window.innerWidth<900)$('stimulusBox').scrollIntoView({behavior:'smooth',block:'start'})}
+/* HP: setelah pindah soal, layar kembali ke bagian atas kartu soal (di bawah header yang menempel).
+   Dijalankan beberapa kali karena tinggi halaman bisa berubah setelah rumus/gambar selesai dimuat. */
+function scrollToQuestion(){
+  if(window.innerWidth>=900)return;
+  const go=()=>{
+    const p=document.querySelector('#examView .question-panel'),h=document.querySelector('#examView .exam-header');
+    if(!p)return;
+    const hh=h?h.getBoundingClientRect().height:0;
+    window.scrollTo({top:Math.max(0,p.getBoundingClientRect().top+window.pageYOffset-hh-10),behavior:'auto'});
+  };
+  go();requestAnimationFrame(go);setTimeout(go,150);
+}
 function saveCurrent(){const q=state.exam.questions[state.questionIndex],args=[state.exam.sessionId,state.exam.accessToken,q.id,q.jawaban,q.ragu];$('saveState').textContent='Menyimpan...';state.saveQueue=state.saveQueue.then(()=>call('apiSaveAnswer',state.token,...args)).then(()=>{$('saveState').textContent='Jawaban tersimpan'}).catch(e=>{$('saveState').textContent='Gagal menyimpan';toast(e.message)});return state.saveQueue}
 function chooseOption(id){const q=state.exam.questions[state.questionIndex];if(q.tipe==='PGK'){const a=q.jawaban||[];q.jawaban=a.includes(id)?a.filter(x=>x!==id):[...a,id]}else q.jawaban=id;renderQuestion();saveCurrent()}
 function setBS(id,v){const q=state.exam.questions[state.questionIndex],o={...(q.jawaban||{})};if(o[id]===v)delete o[id];else o[id]=v;q.jawaban=o;renderQuestion();saveCurrent()}
@@ -2537,14 +2549,20 @@ window.addEventListener('blur',()=>{setTimeout(()=>{if(!document.hidden&&!docume
     if(sv.profile.role==='SISWA'){
       let ei=null;try{ei=JSON.parse(localStorage.getItem(SK_EXAM)||'null')}catch(e){}
       if(ei&&ei.jadwalId){
-        try{
-          state.exam=await call('apiStartExam',state.token,ei.jadwalId,ei.token||'');
-          state.questionIndex=0;state.stimShown=null;await refreshKameraMode();await camStart();show('examView');renderQuestion();startTimer();guardStart();window.scrollTo(0,0);
-          return;
-        }catch(e){
-          if(/Sesi (berakhir|login)/i.test(e.message))throw e;
-          state.exam=null;clearExamInfo();
+        const netErr=m=>/Tidak dapat terhubung|Server terlalu lama/i.test(m||'');
+        let ex=null,lastErr=null;
+        for(let i=0;i<10&&!ex;i++){            // koneksi belum siap setelah kembali ke aplikasi: coba lagi, jangan ke beranda
+          try{ex=await call('apiStartExam',state.token,ei.jadwalId,ei.token||'')}
+          catch(e){lastErr=e;if(!netErr(e.message))break;if(i===0)toast('Menyambungkan kembali ke ujian...');await new Promise(r=>setTimeout(r,2000))}
         }
+        if(ex){
+          state.exam=ex;
+          state.questionIndex=Math.min(Math.max(parseInt(ei.qi,10)||0,0),ex.questions.length-1);   // lanjut di soal terakhir
+          state.stimShown=null;await refreshKameraMode();await camStart();show('examView');renderQuestion();startTimer();guardStart();scrollToQuestion();
+          return;
+        }
+        if(/Sesi (berakhir|login)/i.test(lastErr.message)||netErr(lastErr.message))throw lastErr;   // data ujian tetap disimpan
+        state.exam=null;clearExamInfo();
       }
       await loadStudent();
     }else{
