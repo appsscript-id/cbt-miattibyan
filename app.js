@@ -2328,6 +2328,21 @@ document.addEventListener('visibilitychange',()=>{
   if(camLive())camPlay();
   else camStart().then(ok=>{if(!ok)camLost()});
 });
+const EXAM_ZOOM_KEY='cbt_exam_zoom';
+function applyExamZoom(){let z=1;try{z=Number(localStorage.getItem(EXAM_ZOOM_KEY))||1}catch(e){}$('examView').style.setProperty('--z',z)}
+function examZoom(delta){let z=1;try{z=Number(localStorage.getItem(EXAM_ZOOM_KEY))||1}catch(e){}z=Math.min(1.5,Math.max(.85,Math.round((z+delta)*100)/100));try{localStorage.setItem(EXAM_ZOOM_KEY,String(z))}catch(e){}applyExamZoom()}
+$('fsUp').onclick=()=>examZoom(.1);$('fsDown').onclick=()=>examZoom(-.1);
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey||e.altKey||e.metaKey||e.shiftKey)return;
+  if(!state.exam||guard.submitting||$('examView').classList.contains('hidden'))return;
+  if(!$('modal').classList.contains('hidden')||!$('guard').classList.contains('hidden')||!$('countdown').classList.contains('hidden'))return;
+  const t=e.target&&e.target.tagName;if(t==='INPUT'||t==='TEXTAREA'||t==='SELECT')return;
+  const k=e.key;
+  if(k==='ArrowRight'){if(!finishMode()){e.preventDefault();$('nextBtn').click()}}
+  else if(k==='ArrowLeft'){if(!$('prevBtn').disabled){e.preventDefault();$('prevBtn').click()}}
+  else if(k==='r'||k==='R'){e.preventDefault();$('markBtn').click()}
+  else if(/^[a-fA-F]$/.test(k)){const o=document.querySelectorAll('#options .option')[k.toUpperCase().charCodeAt(0)-65];if(o){e.preventDefault();o.click()}}
+});
 /* ---------- Heartbeat: sinyal "masih terhubung" dari siswa ke server tiap 30 detik selama ujian ---------- */
 const HB_MS=30000;
 function hbSend(){
