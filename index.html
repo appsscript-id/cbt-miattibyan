@@ -12,14 +12,18 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="CBT TKA SD">
+  <style>html{background:#f4f6fb}html[data-theme="violet"]{background:#f7f5fd}</style>
+  <script>try{var s=JSON.parse(localStorage.getItem("cbt_sess")||"null");if(s&&s.token&&s.profile&&Date.now()-(s.at||0)<=((s.profile.role==="SISWA"?3:6)*3600000-60000))document.documentElement.classList.add("booting")}catch(e){}</script>
   <script>try{var t=localStorage.getItem("cbt_tema");if(t&&t!=="biru")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/katex.min.css">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
-  <link rel="stylesheet" href="style.css?v=1.8.37">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'">
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"></noscript>
+  <link rel="stylesheet" href="style.css?v=1.8.38">
 </head>
 <body>
+  <div id="bootSplash" aria-hidden="true"><span></span></div>
   <div id="toast" class="toast"></div>
   <main id="app">
     <section id="loginView" class="login-wrap">
@@ -192,7 +196,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
-  <script src="app.js?v="></script>
+  <script src="app.js?v=1.8.38"></script>
   <script src="pdf-hasil.js?v=1.8.37"></script>
   <script src="pwa.js"></script>
   <script>

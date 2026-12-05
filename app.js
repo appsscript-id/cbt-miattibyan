@@ -338,12 +338,12 @@ async function adminPage(page,force){
       (UBAH[page]||Object.keys(sisa)).forEach(k=>delete sisa[k]);
       state.adminData=sisa;
     }
-    if(page==='dashboard'&&!state.dash)$('adminContent').innerHTML='<div class="empty">Memuat data...</div>';
+    if(page==='dashboard'&&!state.dash&&!state._silent)$('adminContent').innerHTML='<div class="empty">Memuat data...</div>';
     if(page==='dashboard'){state._dashPre=callTO(45000,'apiAdminDashboard',state.token);state._dashPre.catch(()=>{})}   // dimuat bersamaan dengan data admin, tidak berurutan
     const need=(PD[page]||[]).filter(k=>!(k in state.adminData));
     const guruAwal=(page==='teachers'&&!isGuru()&&!state.adminData.guru)?mintaGuru():null;   // daftar guru diminta bersamaan dengan data lain
     if(need.length){
-      $('adminContent').innerHTML='<div class="empty">Memuat data...</div>';
+      if(!state._silent)$('adminContent').innerHTML='<div class="empty">Memuat data...</div>';   // saat tarik-untuk-segarkan, tampilan lama dipertahankan
       const hasilAwal=page==='results'?mintaHasil():null;   // daftar hasil diminta bersamaan, tidak menunggu data lain
       await ambilAdmin(need);
       if(tk!==state.navTicket)return;
@@ -2540,7 +2540,7 @@ window.addEventListener('blur',()=>{setTimeout(()=>{if(!document.hidden&&!docume
 ['contextmenu','copy','cut','paste'].forEach(ev=>document.addEventListener(ev,e=>{if(examActive()&&e.target.closest&&e.target.closest('#examView'))e.preventDefault()}));
 
 /* ---------- Pulihkan sesi setelah halaman dimuat ulang ---------- */
-(async function restoreSession(){
+async function restoreSession(){
   let sv=null;try{sv=JSON.parse(localStorage.getItem(SK)||'null')}catch(e){}
   if(!sv||!sv.token||!sv.profile||Date.now()-(sv.at||0)>sessMs(sv.profile)){clearSess();return}
   $('loginView').classList.add('hidden');            // cegah kedipan menu login
@@ -2577,4 +2577,45 @@ window.addEventListener('blur',()=>{setTimeout(()=>{if(!document.hidden&&!docume
     if(/Sesi (berakhir|login)/i.test(e.message)){clearSess();state.token=null;state.profile=null;show('loginView');toast('Sesi berakhir. Silakan login kembali.')}
     else{show('loginView');toast(e.message)}   // mis. tidak ada internet: sesi tetap tersimpan, coba muat ulang
   }
+}
+restoreSession().finally(()=>document.documentElement.classList.remove('booting'));
+setTimeout(()=>document.documentElement.classList.remove('booting'),25000);   // pengaman: layar tunggu tidak boleh menggantung
+
+/* ---------- Tarik ke bawah = segarkan DATA saja (halaman tidak dimuat ulang) ---------- */
+(function(){
+  const ind=document.createElement('div');ind.id='ptr';ind.innerHTML='<span class="ptr-spin"></span>';document.body.appendChild(ind);
+  const spin=ind.firstChild,TH=72,MAX=110;
+  let y0=0,x0=0,dy=0,on=false,busy=false;
+  const scrolledInside=el=>{for(;el&&el.nodeType===1&&el!==document.body;el=el.parentElement){if(el.scrollTop>0)return true}return false};
+  const editing=()=>/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement||{}).tagName||'');
+  const ok=t=>!!state.token&&!busy&&!document.hidden&&window.scrollY<=0
+    &&$('examView').classList.contains('hidden')&&$('loginView').classList.contains('hidden')&&$('modal').classList.contains('hidden')
+    &&!document.body.classList.contains('no-scroll')&&!editing()&&!scrolledInside(t);
+  const hide=()=>{ind.style.opacity=0;ind.style.transform='translateY(-50px)'};
+  async function run(){
+    busy=true;ind.style.opacity=1;ind.style.transform='translateY(18px)';ind.classList.add('spin');spin.style.transform='';
+    state._silent=true;
+    try{
+      if(state.profile&&state.profile.role==='SISWA')await loadStudent();
+      else{let pg='dashboard';try{pg=localStorage.getItem(SK_PAGE)||'dashboard'}catch(e){}await adminPage(pg,true)}
+    }catch(e){
+      if(/Sesi (berakhir|login)/i.test(e.message)){clearSess();state.token=null;state.profile=null;show('loginView');toast('Sesi berakhir. Silakan login kembali.')}
+      else toast(e.message);
+    }
+    state._silent=false;busy=false;ind.classList.remove('spin');hide();
+  }
+  document.addEventListener('touchstart',e=>{
+    if(e.touches.length!==1||!ok(e.target)){on=false;return}
+    y0=e.touches[0].clientY;x0=e.touches[0].clientX;dy=0;on=true;ind.style.transition='none';
+  },{passive:true});
+  document.addEventListener('touchmove',e=>{
+    if(!on)return;
+    const t=e.touches[0],d=t.clientY-y0;
+    if(d<=0||window.scrollY>0){if(d<=0){on=false;ind.style.transition='';hide()}return}
+    if(Math.abs(t.clientX-x0)>d)return;
+    dy=d;ind.style.opacity=Math.min(1,dy/TH);ind.style.transform='translateY('+(Math.min(dy*.5,MAX)-50)+'px)';spin.style.transform='rotate('+(dy*3)+'deg)';
+  },{passive:true});
+  const end=()=>{ind.style.transition='';if(on&&dy>=TH)run();else hide();on=false;dy=0};
+  document.addEventListener('touchend',end,{passive:true});
+  document.addEventListener('touchcancel',end,{passive:true});
 })();
