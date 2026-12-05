@@ -7,7 +7,7 @@
 const VERSI = 'cbt-v1.8.39';
 const SHELL = VERSI + '-shell';
 const CDN = VERSI + '-cdn';
-const ASET = ['./', 'index.html', 'style.css?v=1.8.39', 'app.js?v=1.8.39', 'pdf-hasil.js?v=1.8.37', 'pwa.js', 'manifest.webmanifest',
+const ASET = ['./', 'index.html', 'style.css?v=1.8.39', 'app.js?v=1.8.39', 'pdf-hasil.js?v=1.8.39', 'pwa.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-64.png'];
 const HOST_CDN = ['cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
