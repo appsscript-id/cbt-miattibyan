@@ -1275,7 +1275,7 @@ function formQuestion(F){
 function renderQuestions(){
   const d=state.adminData;
   const stName=id=>(d.stimulus.find(s=>s.StimulusID===id)||{}).Judul||'';
-  $('adminContent').innerHTML=pageHead('Bank soal','Pilihan ganda, pilihan ganda kompleks, dan benar/salah. Rumus ditulis di antara tanda $, misalnya $\\frac{3}{4}$, $2^3$, atau $12 \\times 5$.',`<div class="page-actions"><button type="button" class="btn primary small-btn" data-act="qadd">+ Tambah soal</button><button type="button" class="btn light small-btn" data-act="qimport">Import dari Excel</button><button type="button" class="btn light small-btn" onclick="cetakSoal()">Cetak soal (kertas)</button></div>`)
+  $('adminContent').innerHTML=pageHead('Bank soal','',`<div class="page-actions bank-actions"><button type="button" class="btn primary small-btn" data-act="qadd">+ Tambah soal</button><button type="button" class="btn light small-btn" data-act="qimport">Import dari Excel</button><button type="button" class="btn light small-btn" onclick="cetakSoal()">Cetak soal (kertas)</button></div>`)
 
   +listPanel('soal','Daftar soal',['<input type="checkbox" data-selall="soal" title="Pilih semua di halaman ini">','Mapel / materi','Pertanyaan','Tipe · tingkat','Dibuat','Sumber','Status','Aksi'],d.soal,q=>[q.MataPelajaran,q.TipeSoal,q.Materi,q.Pertanyaan,stName(q.StimulusID)].join(' '),
     q=>{const t=String(q.Pertanyaan||''),tg=ymd(q.DibuatPada),sc=srcSoal(q),lencana=(q.GambarURL?'<span class="pill info">Gambar</span> ':'')+(q.StimulusID?`<span class="pill info">📖 ${esc(stName(q.StimulusID)||'bacaan')}</span>`:'');

@@ -1354,3 +1354,11 @@ html.booting #bootSplash{display:grid;position:fixed;inset:0;z-index:10;place-it
 /* Notifikasi selalu paling atas: toast di atas semua lapisan (modal, penjaga ujian, hitung mundur); dialog konfirmasi di atas penjaga ujian */
 #toast.toast{z-index:2147483647}
 .modal.modal-dlg{z-index:100000}
+
+/* Bank soal: keterangan dihapus, tombol dirapikan satu baris dengan ukuran seragam */
+#adminContent .page-head>div:first-child:has(p:empty){display:none}
+#adminContent .page-head:has(>div:first-child p:empty){justify-content:flex-start}
+.bank-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:stretch}
+.bank-actions .btn{min-width:150px;height:42px;padding:0 18px;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;line-height:1}
+@media(max-width:560px){.bank-actions{width:100%;display:grid;grid-template-columns:1fr 1fr}.bank-actions .btn{min-width:0;width:100%}.bank-actions .btn.primary{grid-column:1/-1}}
+
