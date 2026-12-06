@@ -200,7 +200,7 @@ function img(url,cls){return String(url||'').trim()?`<img class="${cls||'q-img'}
 function pj(s,d){try{const v=JSON.parse(s||'');return v==null?d:v}catch(e){return d}}
 function debounce(fn,ms){let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>fn(...a),ms)}}
 function openModal(title,html){$('modalTitle').textContent=title;$('modalBody').innerHTML=html;$('modal').classList.remove('hidden');document.body.classList.add('no-scroll');$('modalBody').scrollTop=0;math($('modalBody'))}
-function closeModal(){if(state.confirmRes){const f=state.confirmRes;state.confirmRes=null;f(false);return}$('modal').classList.add('hidden');$('modal').classList.remove('modal-token','modal-dlg','modal-qdlg','modal-narrow');document.body.classList.remove('no-scroll');$('modalBody').innerHTML='';state.modalData=null}
+function closeModal(){if(state.confirmRes){const f=state.confirmRes;state.confirmRes=null;f(false);return}$('modal').classList.add('hidden');state.importRes=null;$('modal').classList.remove('modal-token','modal-dlg','modal-qdlg','modal-narrow');document.body.classList.remove('no-scroll');$('modalBody').innerHTML='';state.modalData=null}
 $('modalClose').onclick=closeModal;$('modal').addEventListener('click',e=>{if(e.target.id==='modal'&&!$('modal').classList.contains('modal-qdlg'))closeModal()});   // dialog soal/import: klik latar tidak menutup (cegah isian hilang)
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('modal').classList.contains('hidden'))closeModal()});
 
@@ -1085,6 +1085,7 @@ $('adminContent').addEventListener('click',async e=>{
   const act=b.dataset.act,t=b.dataset.t,id=b.dataset.id,T=TBL[t];
   try{
     if(t==='guru'&&(act==='status'||act==='del')){await aksiGuru(act,id,b.dataset.to);return}
+    if(t==='siswa'&&act==='edit'){studentDialog(state.adminData.siswa.find(r=>String(r.SiswaID)===id)||null);return}
     if(t==='soal'&&act==='edit'){questionDialog(state.adminData.soal.find(r=>String(r.SoalID)===id)||null);return}
     if(act==='edit'){state.edit[t]=state.adminData[T.key].find(r=>String(r[T.id])===id)||null;await adminPage(T.page);window.scrollTo({top:0,behavior:'smooth'})}
     else if(act==='cancel'){state.edit[t]=null;await adminPage(TBL[t].page)}
@@ -1138,7 +1139,8 @@ $('adminContent').addEventListener('click',async e=>{
     else if(act==='qtpl'){downloadQuestionTemplate()}
     else if(act==='qadd'){questionDialog(null)}
     else if(act==='qimport'){openQImport()}
-    else if(act==='clearimport'){state.importRes=null;renderStudents()}
+    else if(act==='sadd'){studentDialog(null)}
+    else if(act==='simport'){openStudentImport()}
     else if(act==='tpl'){downloadTable('template_import_siswa',[['Nama','Username','NISN','NIS','Kelas','JK','Password'],['Contoh Siswa','contoh01','0012345678','1234','VI-A','L','']])}
     else if(act==='gentoken'){b.closest('form').elements.token.value=randomToken()}
     else if(act==='regentoken'){const rec=state.adminData.jadwal.find(r=>r.JadwalID===id);if(!await confirmBox('Buat token baru',`Token lama untuk <b>${esc(rec.NamaJadwal)}</b> tidak berlaku lagi. Siswa yang sudah mulai ujian tidak terpengaruh.`,'Buat token baru'))return;const r=await call('apiRegenToken',state.token,id);toast('Token baru: '+r.token);await adminPage('schedules',true)}
@@ -1148,23 +1150,48 @@ $('adminContent').addEventListener('click',async e=>{
 
 /* ---------- Siswa ---------- */
 function renderStudents(){
-  const d=state.adminData,ed=state.edit.siswa,v=ed||{};
-  const kelas=d.kelas.filter(k=>k.Status!=='NONAKTIF'||k.KelasID===v.KelasID);
+  const d=state.adminData;
   const kelasName=id=>(d.kelas.find(k=>k.KelasID===id)||{}).NamaKelas||'-';
-  $('adminContent').innerHTML=pageHead('Data peserta didik','Tambah, ubah, nonaktifkan, dan hapus akun siswa.')
-  +`<div class="panel form-panel"><h3>${formTitle('siswa','siswa')}</h3>${kelas.length?'':'<div class="notice">Buat data kelas terlebih dahulu sebelum menambah siswa.</div>'}<form id="studentForm" class="form-grid"><div><label>Nama lengkap *</label><input name="nama" required value="${esc(v.NamaSiswa||'')}"></div><div><label>Username *</label><input name="username" required value="${esc(v.Username||'')}"></div><div><label>NISN</label><input name="nisn" value="${esc(v.NISN||'')}"></div><div><label>NIS</label><input name="nis" value="${esc(v.NIS||'')}"></div><div><label>Kelas *</label><select name="kelasId" required>${kelas.map(k=>opt(k.KelasID,k.NamaKelas,k.KelasID===v.KelasID)).join('')}</select></div><div><label>Jenis kelamin</label><select name="jk">${opt('','Pilih',!v.JenisKelamin)}${opt('L','L',v.JenisKelamin==='L')}${opt('P','P',v.JenisKelamin==='P')}</select></div><div><label>${ed?'Password baru':'Password awal'}</label><input name="password" placeholder="${ed?'Kosongkan = tidak diubah':'Kosongkan = Siswa123!'}"></div><div class="form-actions"><button class="btn primary">${ed?'Simpan perubahan':'Simpan siswa'}</button>${cancelBtn('siswa')}</div></form></div>`
-  +importPanel(kelas)
+  $('adminContent').innerHTML=pageHead('Data peserta didik','Tambah, ubah, nonaktifkan, dan hapus akun siswa.',`<div class="page-actions"><button type="button" class="btn primary small-btn" data-act="sadd">+ Tambah siswa</button><button type="button" class="btn light small-btn" data-act="simport">Import dari Excel</button></div>`)
   +listPanel('siswa','Daftar siswa',['Nama','NISN','Kelas','Username','Status','Aksi'],d.siswa,s=>[s.NamaSiswa,s.NISN,s.Username,kelasName(s.KelasID)].join(' '),
     s=>[esc(s.NamaSiswa),esc(s.NISN),esc(kelasName(s.KelasID)),esc(s.Username),pillStatus(s.Status),actBtns('siswa',s.SiswaID,s.Status,`<button class="btn light mini" data-act="resetpw" data-id="${esc(s.SiswaID)}">Reset PW</button>`)],
     gOpts('siswa',gcSiswa(d)));
   paintList('siswa');
-  $('studentForm').onsubmit=async e=>{e.preventDefault();const x=Object.fromEntries(new FormData(e.target));if(ed)x.id=ed.SiswaID;try{const r=await call('apiSaveStudent',state.token,x);toast(ed?'Perubahan tersimpan':'Siswa tersimpan. '+(r.defaultPassword?'Password awal: '+r.defaultPassword:''));state.edit.siswa=null;adminPage('students',true)}catch(err){toast(err.message)}};
-  bindImport();
 }
-function importPanel(kelas){
-  const res=state.importRes;
-  const resultHtml=res?`<div class="info-box"><b>Hasil import:</b> ${res.ok.length} berhasil, ${res.fail.length} gagal.${res.ok.length?`<div class="form-actions"><button type="button" class="btn primary small-btn" data-act="dlakun">Unduh daftar akun (username &amp; password)</button><button type="button" class="btn light small-btn" data-act="kartuimport">Cetak kartu peserta</button><button type="button" class="btn light small-btn" data-act="clearimport">Tutup</button></div><p class="tiny muted">Simpan file ini. Password tidak dapat dilihat lagi setelah halaman ditutup.</p>`:`<div class="form-actions"><button type="button" class="btn light small-btn" data-act="clearimport">Tutup</button></div>`}${res.fail.length?table(['Baris','Nama','Penyebab'],res.fail.map(f=>[f.baris,esc(f.nama||'-'),esc(f.error)])):''}</div>`:'';
-  return `<div class="panel form-panel"><h3>Import siswa dari Excel / CSV</h3><p class="muted tiny">Baris pertama berisi judul kolom: <b>Nama, Username, NISN, NIS, Kelas, JK, Password</b>. Username kosong = memakai NISN. Password kosong = dibuat acak otomatis. Kolom Kelas diisi nama kelas persis seperti di Data Kelas.</p><div class="form-grid"><div><label>File (.xlsx, .xls, .csv)</label><input type="file" id="importFile" accept=".xlsx,.xls,.csv"></div><div><label>Kelas default (jika kolom Kelas kosong)</label><select id="importKelas">${opt('','- tidak ada -',true)}${kelas.map(k=>opt(k.KelasID,k.NamaKelas,false)).join('')}</select></div></div><div class="form-actions"><button type="button" class="btn light" data-act="tpl">Unduh template</button><button type="button" class="btn primary" id="importGo" disabled>Mulai import</button></div><div id="importInfo">${resultHtml}</div></div>`;
+function studentDialog(ed){   // ed = siswa yang diedit, atau null untuk siswa baru. Tampil sebagai dialog.
+  const d=state.adminData,v=ed||{};
+  const kelas=d.kelas.filter(k=>k.Status!=='NONAKTIF'||k.KelasID===v.KelasID);
+  openModal(ed?'Edit siswa':'Tambah siswa',`<form id="studentForm" class="dlg-form"><div class="dlg-scroll form-grid">${kelas.length?'':'<div class="wide notice">Buat data kelas terlebih dahulu sebelum menambah siswa.</div>'}<div><label>Nama lengkap *</label><input name="nama" required value="${esc(v.NamaSiswa||'')}"></div><div><label>Username *</label><input name="username" required value="${esc(v.Username||'')}"></div><div><label>NISN</label><input name="nisn" value="${esc(v.NISN||'')}"></div><div><label>NIS</label><input name="nis" value="${esc(v.NIS||'')}"></div><div><label>Kelas *</label><select name="kelasId" required>${kelas.map(k=>opt(k.KelasID,k.NamaKelas,k.KelasID===v.KelasID)).join('')}</select></div><div><label>Jenis kelamin</label><select name="jk">${opt('','Pilih',!v.JenisKelamin)}${opt('L','L',v.JenisKelamin==='L')}${opt('P','P',v.JenisKelamin==='P')}</select></div><div><label>${ed?'Password baru':'Password awal'}</label><input name="password" placeholder="${ed?'Kosongkan = tidak diubah':'Kosongkan = Siswa123!'}"></div></div><div class="dlg-foot"><button type="button" class="btn light" id="sCancel">Batal</button>${ed?'':'<button type="button" class="btn light" id="sSaveNew">Simpan &amp; tambah lagi</button>'}<button class="btn primary">${ed?'Simpan perubahan':'Simpan siswa'}</button></div></form>`);
+  $('modal').classList.add('modal-qdlg','modal-narrow');
+  const F=$('studentForm');
+  const save=async again=>{
+    const x=Object.fromEntries(new FormData(F));if(ed)x.id=ed.SiswaID;
+    try{
+      const r=await call('apiSaveStudent',state.token,x);
+      toast(ed?'Perubahan tersimpan':'Siswa tersimpan. '+(r.defaultPassword?'Password awal: '+r.defaultPassword:''));
+      if(again){['nama','username','nisn','nis','password'].forEach(n=>F.elements[n].value='');F.elements.nama.focus();adminPage('students',true)}   // kelas & JK dipertahankan
+      else{closeModal();await adminPage('students',true)}
+    }catch(err){toast(err.message)}
+  };
+  F.onsubmit=e=>{e.preventDefault();save(false)};
+  const sn=$('sSaveNew');if(sn)sn.onclick=()=>{if(F.reportValidity())save(true)};
+  $('sCancel').onclick=closeModal;
+}
+function importResultHtml(res){return `<div class="info-box"><b>Hasil import:</b> ${res.ok.length} berhasil, ${res.fail.length} gagal.${res.ok.length?`<div class="form-actions"><button type="button" class="btn primary small-btn" data-act="dlakun">Unduh daftar akun (username &amp; password)</button><button type="button" class="btn light small-btn" data-act="kartuimport">Cetak kartu peserta</button></div><p class="tiny muted">Simpan file ini. Password tidak dapat dilihat lagi setelah dialog ditutup.</p>`:``}${res.fail.length?table(['Baris','Nama','Penyebab'],res.fail.map(f=>[f.baris,esc(f.nama||'-'),esc(f.error)])):''}</div>`}
+function studentImportPanel(kelas){
+  return `<div class="dlg-form"><div class="dlg-scroll"><p class="muted tiny">Baris pertama berisi judul kolom: <b>Nama, Username, NISN, NIS, Kelas, JK, Password</b>. Username kosong = memakai NISN. Password kosong = dibuat acak otomatis. Kolom Kelas diisi nama kelas persis seperti di Data Kelas.</p><div class="form-grid"><div><label>File (.xlsx, .xls, .csv)</label><input type="file" id="importFile" accept=".xlsx,.xls,.csv"></div><div><label>Kelas default (jika kolom Kelas kosong)</label><select id="importKelas">${opt('','- tidak ada -',true)}${kelas.map(k=>opt(k.KelasID,k.NamaKelas,false)).join('')}</select></div></div><div id="importInfo"></div></div><div class="dlg-foot"><button type="button" class="btn light" id="importTpl">Unduh template</button><span style="flex:1"></span><button type="button" class="btn light" id="importClose">Tutup</button><button type="button" class="btn primary" id="importGo" disabled>Mulai import</button></div></div>`;
+}
+function openStudentImport(){
+  state.importRes=null;state.importPrev=null;
+  const kelas=state.adminData.kelas.filter(k=>k.Status!=='NONAKTIF');
+  openModal('Import siswa dari Excel / CSV',studentImportPanel(kelas));
+  $('modal').classList.add('modal-qdlg','modal-narrow');
+  $('importTpl').onclick=()=>downloadTable('template_import_siswa',[['Nama','Username','NISN','NIS','Kelas','JK','Password'],['Contoh Siswa','contoh01','0012345678','1234','VI-A','L','']]);
+  $('importClose').onclick=closeModal;
+  $('importInfo').onclick=e=>{const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;
+    if(a==='dlakun')downloadAkun();
+    else if(a==='kartuimport'&&state.importRes)printCards(state.importRes.ok.map(x=>({nama:x.nama,username:x.username,password:x.password,kelas:x.kelas,nisn:''})),true)};
+  bindImport();
 }
 function bindImport(){
   const f=$('importFile'),go=$('importGo');if(!f)return;
@@ -1200,7 +1227,7 @@ function bindImport(){
         r.results.forEach(x=>x.ok?res.ok.push(x):res.fail.push(x));
       }catch(err){chunk.forEach(x=>res.fail.push({baris:x.baris,nama:x.nama,error:err.message}))}
     }
-    state.importPrev=null;state.importRes=res;toast(`Import selesai: ${res.ok.length} berhasil, ${res.fail.length} gagal`);adminPage('students',true);
+    state.importPrev=null;state.importRes=res;toast(`Import selesai: ${res.ok.length} berhasil, ${res.fail.length} gagal`);$('importInfo').innerHTML=importResultHtml(res);f.disabled=false;f.value='';go.disabled=true;adminPage('students',true);
   };
 }
 function downloadAkun(){
