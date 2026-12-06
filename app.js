@@ -1087,6 +1087,7 @@ $('adminContent').addEventListener('click',async e=>{
     if(t==='guru'&&(act==='status'||act==='del')){await aksiGuru(act,id,b.dataset.to);return}
     if(t==='siswa'&&act==='edit'){studentDialog(state.adminData.siswa.find(r=>String(r.SiswaID)===id)||null);return}
     if(t==='paket'&&act==='edit'){packageDialog(state.adminData.paket.find(r=>String(r.PaketID)===id)||null);return}
+    if(t==='jadwal'&&act==='edit'){scheduleDialog(state.adminData.jadwal.find(r=>String(r.JadwalID)===id)||null);return}
     if(t==='soal'&&act==='edit'){questionDialog(state.adminData.soal.find(r=>String(r.SoalID)===id)||null);return}
     if(act==='edit'){state.edit[t]=state.adminData[T.key].find(r=>String(r[T.id])===id)||null;await adminPage(T.page);window.scrollTo({top:0,behavior:'smooth'})}
     else if(act==='cancel'){state.edit[t]=null;await adminPage(TBL[t].page)}
@@ -1138,6 +1139,7 @@ $('adminContent').addEventListener('click',async e=>{
       }finally{b.disabled=false}
     }
     else if(act==='qtpl'){downloadQuestionTemplate()}
+    else if(act==='jadd'){scheduleDialog(null)}
     else if(act==='padd'){packageDialog(null)}
     else if(act==='qadd'){questionDialog(null)}
     else if(act==='qimport'){openQImport()}
@@ -1513,16 +1515,21 @@ function paintPkgSource(){
 
 /* ---------- Jadwal ---------- */
 function renderSchedules(){
-  const d=state.adminData,ed=state.edit.jadwal,v=ed||{};
-  const paket=d.paket.filter(p=>p.Status!=='NONAKTIF'||p.PaketID===v.PaketID);
+  const d=state.adminData;
   const pName=id=>(d.paket.find(p=>p.PaketID===id)||{}).NamaPaket||'-';
-  $('adminContent').innerHTML=pageHead('Jadwal ujian','Tentukan rentang waktu peserta dapat memulai ujian.')
-  +`<div class="panel form-panel"><h3>${formTitle('jadwal','jadwal')}</h3>${paket.length?'':'<div class="notice">Buat paket ujian terlebih dahulu.</div>'}<form id="scheduleForm" class="form-grid"><div><label>Paket ujian *</label><select name="paketId" required>${paket.map(p=>opt(p.PaketID,p.NamaPaket,p.PaketID===v.PaketID)).join('')}</select></div><div><label>Nama jadwal *</label><input name="nama" required placeholder="Contoh: Simulasi TKA Gelombang 1" value="${esc(v.NamaJadwal||'')}"></div><div><label>Mulai *</label><input name="mulai" type="datetime-local" required value="${ed?toLocalInput(v.TanggalMulai):''}"></div><div><label>Selesai *</label><input name="selesai" type="datetime-local" required value="${ed?toLocalInput(v.TanggalSelesai):''}"></div><div><label>Token (opsional)</label><div class="inline-field"><input name="token" value="${esc(ed?(v.TokenUjian||''):randomToken())}" placeholder="Kosongkan = tanpa token"><button type="button" class="btn light small-btn" data-act="gentoken">Acak</button></div></div><div class="form-actions"><button class="btn primary">${ed?'Simpan perubahan':'Simpan jadwal'}</button>${cancelBtn('jadwal')}</div></form></div>`
+  $('adminContent').innerHTML=pageHead('Jadwal ujian','Tentukan rentang waktu peserta dapat memulai ujian.',`<div class="page-actions"><button type="button" class="btn primary small-btn" data-act="jadd">+ Tambah jadwal</button></div>`)
   +listPanel('jadwal','Daftar jadwal',['Nama Jadwal','Paket','Mulai','Selesai','Token','Status','Aksi'],d.jadwal,j=>[j.NamaJadwal,pName(j.PaketID)].join(' '),
     j=>[esc(j.NamaJadwal),esc(pName(j.PaketID)),dateText(j.TanggalMulai),dateText(j.TanggalSelesai),esc(j.TokenUjian||'-'),pillJadwal(j),actBtns('jadwal',j.JadwalID,j.Status,`<button class="btn light mini" data-act="regentoken" data-id="${esc(j.JadwalID)}">Token baru</button>`)],
     gOpts('jadwal',gcJadwal(d)));
   paintList('jadwal');
-  $('scheduleForm').onsubmit=async e=>{e.preventDefault();const x=Object.fromEntries(new FormData(e.target));if(ed)x.id=ed.JadwalID;try{await call('apiSaveSchedule',state.token,x);toast(ed?'Perubahan tersimpan':'Jadwal tersimpan');state.edit.jadwal=null;adminPage('schedules',true)}catch(err){toast(err.message)}};
+}
+function scheduleDialog(ed){   // ed = jadwal yang diedit, atau null untuk jadwal baru. Tampil sebagai dialog.
+  const d=state.adminData,v=ed||{};
+  const paket=d.paket.filter(p=>p.Status!=='NONAKTIF'||p.PaketID===v.PaketID);
+  openModal(ed?'Edit jadwal':'Tambah jadwal',`<form id="scheduleForm" class="dlg-form"><div class="dlg-scroll form-grid">${paket.length?'':'<div class="wide notice">Buat paket ujian terlebih dahulu.</div>'}<div><label>Paket ujian *</label><select name="paketId" required>${paket.map(p=>opt(p.PaketID,p.NamaPaket,p.PaketID===v.PaketID)).join('')}</select></div><div><label>Nama jadwal *</label><input name="nama" required placeholder="Contoh: Simulasi TKA Gelombang 1" value="${esc(v.NamaJadwal||'')}"></div><div><label>Mulai *</label><input name="mulai" type="datetime-local" required value="${ed?toLocalInput(v.TanggalMulai):''}"></div><div><label>Selesai *</label><input name="selesai" type="datetime-local" required value="${ed?toLocalInput(v.TanggalSelesai):''}"></div><div class="wide"><label>Token (opsional)</label><div class="inline-field"><input name="token" value="${esc(ed?(v.TokenUjian||''):randomToken())}" placeholder="Kosongkan = tanpa token"><button type="button" class="btn light small-btn" data-act="gentoken">Acak</button></div></div></div><div class="dlg-foot"><button type="button" class="btn light" id="jCancel">Batal</button><button class="btn primary">${ed?'Simpan perubahan':'Simpan jadwal'}</button></div></form>`);
+  $('modal').classList.add('modal-qdlg','modal-narrow');
+  $('jCancel').onclick=closeModal;
+  $('scheduleForm').onsubmit=async e=>{e.preventDefault();const x=Object.fromEntries(new FormData(e.target));if(ed)x.id=ed.JadwalID;try{await call('apiSaveSchedule',state.token,x);toast(ed?'Perubahan tersimpan':'Jadwal tersimpan');closeModal();adminPage('schedules',true)}catch(err){toast(err.message)}};
 }
 
 /* ---------- Hasil ujian ---------- */
