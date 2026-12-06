@@ -323,6 +323,7 @@ function ambilAdmin(keys){
 }
 async function adminPage(page,force){
   if(isGuru()&&GURU_PAGES.indexOf(page)<0)page='dashboard';
+  if(page!=='questions')state.qPanel=null;   // kembali ke Bank soal selalu dalam keadaan tertutup
   try{localStorage.setItem(SK_PAGE,page)}catch(e){}
   document.querySelectorAll('#adminView [data-page]').forEach(b=>b.classList.toggle('active',b.dataset.page===page));$('moreBtn').classList.toggle('active',!['dashboard','students','schedules','results'].includes(page));sheetMenu(false);window.scrollTo(0,0);
   const names={dashboard:'Dashboard',students:'Data Siswa',classes:'Data Kelas',questions:'Bank Soal',stimulus:'Teks Bacaan',packages:'Paket Ujian',schedules:'Jadwal Ujian',results:'Hasil Ujian',cards:'Kartu Peserta',settings:'Pengaturan',account:isGuru()?'Akun Saya':'Akun Admin',teachers:'Data Guru'};
@@ -1086,7 +1087,7 @@ $('adminContent').addEventListener('click',async e=>{
   try{
     if(t==='guru'&&(act==='status'||act==='del')){await aksiGuru(act,id,b.dataset.to);return}
     if(act==='edit'){state.edit[t]=state.adminData[T.key].find(r=>String(r[T.id])===id)||null;await adminPage(T.page);window.scrollTo({top:0,behavior:'smooth'})}
-    else if(act==='cancel'){state.edit[t]=null;await adminPage(TBL[t].page)}
+    else if(act==='cancel'){state.edit[t]=null;if(t==='soal')state.qPanel=null;await adminPage(TBL[t].page)}
     else if(act==='status'){
       const rec=state.adminData[T.key].find(r=>String(r[T.id])===id),to=b.dataset.to;
       if(to==='NONAKTIF'&&!await confirmBox('Nonaktifkan data',`Nonaktifkan <b>${esc(T.name(rec))}</b>? Data tetap tersimpan dan bisa diaktifkan lagi.`,'Nonaktifkan',true))return;
@@ -1135,7 +1136,14 @@ $('adminContent').addEventListener('click',async e=>{
       }finally{b.disabled=false}
     }
     else if(act==='qtpl'){downloadQuestionTemplate()}
-    else if(act==='clearqimport'){state.qImportRes=null;renderQuestions()}
+    else if(act==='clearqimport'){state.qImportRes=null;state.qPanel=null;renderQuestions()}
+    else if(act==='qpanel'){
+      const p=b.dataset.p;
+      if(p==='form'&&state.edit.soal){state.edit.soal=null;state.qPanel='form'}   // dari mode edit -> form tambah kosong
+      else state.qPanel=state.qPanel===p?null:p;
+      renderQuestions();
+      if(state.qPanel){const el=$(state.qPanel==='form'?'qPaneForm':'qPaneImport');if(el)el.scrollIntoView({behavior:'smooth',block:'start'})}
+    }
     else if(act==='clearimport'){state.importRes=null;renderStudents()}
     else if(act==='tpl'){downloadTable('template_import_siswa',[['Nama','Username','NISN','NIS','Kelas','JK','Password'],['Contoh Siswa','contoh01','0012345678','1234','VI-A','L','']])}
     else if(act==='gentoken'){b.closest('form').elements.token.value=randomToken()}
@@ -1242,11 +1250,13 @@ function formQuestion(F){
 function renderQuestions(){
   const d=state.adminData,ed=state.edit.soal,v=ed||{};
   const tipe=v.TipeSoal||'PG',mapel=v.MataPelajaran||MAPEL_DASAR[0];
+  const pan=ed?'form':(state.qPanel||'');   // panel yang terbuka: 'form' | 'import' | ''
   const ops=ed?d.opsi.filter(o=>o.SoalID===ed.SoalID):[];
+  const exOpt=ops.some(o=>['E','F'].includes(String(o.KodeOpsi).toUpperCase())&&(o.TeksOpsi||o.GambarURL));   // E/F tampil otomatis bila sudah terisi
   const op=k=>ops.find(o=>String(o.KodeOpsi).toUpperCase()===k)||{};
   const stName=id=>(d.stimulus.find(s=>s.StimulusID===id)||{}).Judul||'';
-  $('adminContent').innerHTML=pageHead('Bank soal','Pilihan ganda, pilihan ganda kompleks, dan benar/salah. Rumus ditulis di antara tanda $, misalnya $\\frac{3}{4}$, $2^3$, atau $12 \\times 5$.','<button type="button" class="btn primary small-btn" onclick="cetakSoal()">Cetak soal (kertas)</button>')
-  +`<div class="panel form-panel"><h3>${formTitle('soal','soal')}</h3><form id="questionForm" class="form-grid" data-tipe="${tipe}">
+  $('adminContent').innerHTML=pageHead('Bank soal','Pilihan ganda, pilihan ganda kompleks, dan benar/salah. Rumus ditulis di antara tanda $, misalnya $\\frac{3}{4}$, $2^3$, atau $12 \\times 5$.',`<div class="page-actions"><button type="button" class="btn primary small-btn" data-act="qpanel" data-p="form">${pan==='form'&&!ed?'× Tutup form':'+ Tambah soal'}</button><button type="button" class="btn light small-btn" data-act="qpanel" data-p="import">${pan==='import'?'× Tutup import':'Import dari Excel'}</button><button type="button" class="btn light small-btn" onclick="cetakSoal()">Cetak soal (kertas)</button></div>`)
+  +`<div class="panel form-panel q-pane${pan==='form'?'':' hidden'}" id="qPaneForm"><h3>${formTitle('soal','soal')}</h3><form id="questionForm" class="form-grid" data-tipe="${tipe}">
     <div><label>Mata pelajaran *</label><select name="mapel">${mapelOpts(mapel)}</select></div>
     <div><label>Tipe soal *</label><select name="tipe">${Object.keys(TIPE).map(k=>opt(k,TIPE[k],k===tipe)).join('')}</select></div>
     <div><label>Materi</label><input name="materi" list="materiList" placeholder="Contoh: Pecahan" value="${esc(v.Materi||'')}"><datalist id="materiList">${materiOf(d.soal).map(m=>`<option value="${esc(m)}">`).join('')}</datalist></div>
@@ -1254,11 +1264,11 @@ function renderQuestions(){
     <div class="wide"><label>Teks bacaan (opsional)</label><select name="stimulusId"></select><p class="tiny muted field-note">Satu bacaan bisa dipakai beberapa soal. Kelola di menu Teks Bacaan.</p></div>
     <div class="wide"><label>Pertanyaan *</label><textarea name="pertanyaan" rows="3" required>${esc(v.Pertanyaan||'')}</textarea></div>
     <div class="wide"><label>URL gambar soal (opsional)</label><input name="gambar" placeholder="https://... (link Google Drive juga bisa)" value="${esc(v.GambarURL||'')}"></div>
-    <div class="wide"><label id="optLabel"></label><div class="opt-rows">${KODE.map(k=>{const o=op(k),on=o.IsKunci==='YA';return `<div class="opt-row"><span class="opt-code">${k}</span><input name="opsi${k}" placeholder="Teks ${k}" value="${esc(o.TeksOpsi||'')}"><input name="gbr${k}" placeholder="URL gambar (opsional)" value="${esc(o.GambarURL||'')}"><label class="key-chk"><input type="checkbox" name="kunci${k}" ${on?'checked':''}> Kunci</label><select name="bs${k}" class="key-bs">${opt('B','Benar',on)}${opt('S','Salah',!on)}</select></div>`}).join('')}</div></div>
+    <div class="wide"><label id="optLabel"></label><div class="opt-rows${exOpt?' show-extra':''}">${KODE.map(k=>{const o=op(k),on=o.IsKunci==='YA';return `<div class="opt-row${k==='E'||k==='F'?' opt-extra':''}"><span class="opt-code">${k}</span><input name="opsi${k}" placeholder="Teks ${k}" value="${esc(o.TeksOpsi||'')}"><input name="gbr${k}" placeholder="URL gambar (opsional)" value="${esc(o.GambarURL||'')}"><label class="key-chk"><input type="checkbox" name="kunci${k}" ${on?'checked':''}> Kunci</label><select name="bs${k}" class="key-bs">${opt('B','Benar',on)}${opt('S','Salah',!on)}</select></div>`}).join('')}</div>${exOpt?'':'<button type="button" class="btn light small-btn" id="optMore" style="margin-top:8px">+ Tambah opsi (E, F)</button>'}</div>
     <div class="wide"><label>Pembahasan (opsional)</label><textarea name="pembahasan" rows="2">${esc(v.Pembahasan||'')}</textarea></div>
     <div class="wide"><label>Pratinjau tampilan siswa</label><div id="qPreview" class="q-preview"></div></div>
-    <div class="form-actions"><button class="btn primary">${ed?'Simpan perubahan':'Simpan soal'}</button>${cancelBtn('soal')}</div></form></div>`
-  +questionImportPanel()
+    <div class="form-actions"><button class="btn primary">${ed?'Simpan perubahan':'Simpan soal'}</button>${cancelBtn('soal')}${ed?'':'<button type="button" class="btn light" data-act="qpanel" data-p="form">Tutup</button>'}</div></form></div>`
+  +questionImportPanel(pan==='import')
   +listPanel('soal','Daftar soal',['<input type="checkbox" data-selall="soal" title="Pilih semua di halaman ini">','Mapel / materi','Pertanyaan','Tipe · tingkat','Dibuat','Sumber','Status','Aksi'],d.soal,q=>[q.MataPelajaran,q.TipeSoal,q.Materi,q.Pertanyaan,stName(q.StimulusID)].join(' '),
     q=>{const t=String(q.Pertanyaan||''),tg=ymd(q.DibuatPada),sc=srcSoal(q),lencana=(q.GambarURL?'<span class="pill info">Gambar</span> ':'')+(q.StimulusID?`<span class="pill info">📖 ${esc(stName(q.StimulusID)||'bacaan')}</span>`:'');
       const sm=sc==='imp'?`<span class="pill info">Import ${tg?esc(tglID(tg).replace(/ \d{4}$/,'')):''}</span>`:sc==='manual'?'<span class="pill grey">Manual</span>':'<span class="muted tiny">Data lama</span>';
@@ -1279,23 +1289,24 @@ function renderQuestions(){
   const setTipe=()=>{const t=E.tipe.value;F.dataset.tipe=t;$('optLabel').textContent=t==='BS'?'Pernyataan (minimal 1) — tentukan Benar/Salah tiap pernyataan':t==='PGK'?'Opsi jawaban (minimal 2) — centang SEMUA jawaban yang benar':'Opsi jawaban (minimal 2) — centang SATU kunci jawaban';
     if(t==='PG'){const on=KODE.filter(k=>E['kunci'+k].checked);on.slice(1).forEach(k=>E['kunci'+k].checked=false)}preview()};
   fillStim();setTipe();
+  const om=$('optMore');if(om)om.onclick=()=>{F.querySelector('.opt-rows').classList.add('show-extra');om.remove();E.opsiE.focus()};
   E.mapel.addEventListener('change',fillStim);E.tipe.addEventListener('change',setTipe);
   F.addEventListener('change',e=>{if(E.tipe.value==='PG'&&e.target.type==='checkbox'&&e.target.checked)KODE.forEach(k=>{if('kunci'+k!==e.target.name)E['kunci'+k].checked=false});preview()});
   F.addEventListener('input',debounce(preview,300));
-  F.onsubmit=async e=>{e.preventDefault();const x=formQuestion(F);if(ed)x.id=ed.SoalID;try{await call('apiSaveQuestion',state.token,x);toast(ed?'Perubahan tersimpan':'Soal berhasil disimpan');state.edit.soal=null;adminPage('questions',true)}catch(err){toast(err.message)}};
+  F.onsubmit=async e=>{e.preventDefault();const x=formQuestion(F);if(ed)x.id=ed.SoalID;try{await call('apiSaveQuestion',state.token,x);toast(ed?'Perubahan tersimpan':'Soal berhasil disimpan');state.edit.soal=null;if(ed)state.qPanel=null;adminPage('questions',true)}catch(err){toast(err.message)}};
   bindQuestionImport();
 }
 
 /* ---------- Import soal ---------- */
 const QTPL_HEAD=['Mapel','Materi','Tipe','Bacaan','Teks Bacaan','Pertanyaan','Gambar','A','B','C','D','E','F','Kunci','Level','Pembahasan'];
-function questionImportPanel(){
+function questionImportPanel(open){
   const res=state.qImportRes;
   const resultHtml=res?`<div class="info-box"><b>Hasil import:</b> ${res.ok} soal berhasil${res.bacaan?`, ${res.bacaan} bacaan baru`:''}, ${res.fail.length} gagal.<div class="form-actions"><button type="button" class="btn light small-btn" data-act="clearqimport">Tutup</button></div>${res.fail.length?table(['Baris','Pertanyaan','Penyebab'],res.fail.map(f=>[f.baris,esc(f.pertanyaan||'-'),esc(f.error)])):''}</div>`:'';
-  return `<div class="panel form-panel"><h3>Import soal dari Excel / CSV</h3>
+  return `<div class="panel form-panel q-pane${open?'':' hidden'}" id="qPaneImport"><h3>Import soal dari Excel / CSV</h3>
   <p class="muted tiny">Kolom: <b>${QTPL_HEAD.join(', ')}</b>. Kolom gambar opsi opsional: <b>Gambar A</b> … <b>Gambar F</b>.</p>
   <ul class="tiny muted import-help"><li><b>Tipe</b>: PG, PGK (pilihan ganda kompleks), atau BS (benar/salah). Kosong = PG.</li><li><b>Kunci</b>: PG → satu huruf (C). PGK → beberapa huruf (A,C). BS → B/S berurutan sesuai pernyataan A, B, C… (B,S,B).</li><li><b>Bacaan</b>: judul teks bacaan. Isi <b>Teks Bacaan</b> cukup di baris pertama; baris berikutnya dengan judul yang sama memakai bacaan itu. Judul yang sudah ada di menu Teks Bacaan langsung dipakai.</li><li>Rumus ditulis di antara tanda $, misalnya $\\frac{1}{2}$.</li></ul>
   <div class="form-grid"><div><label>File (.xlsx, .xls, .csv)</label><input type="file" id="qImportFile" accept=".xlsx,.xls,.csv"></div><div><label>Mapel default (jika kolom Mapel kosong)</label><select id="qImportMapel">${opt('','- tidak ada -',true)}${mapelOpts('')}</select></div></div>
-  <div class="form-actions"><button type="button" class="btn light" data-act="qtpl">Unduh template</button><button type="button" class="btn primary" id="qImportGo" disabled>Mulai import</button></div><div id="qImportInfo">${resultHtml}</div></div>`;
+  <div class="form-actions"><button type="button" class="btn light" data-act="qtpl">Unduh template</button><button type="button" class="btn primary" id="qImportGo" disabled>Mulai import</button><button type="button" class="btn light" data-act="qpanel" data-p="import">Tutup</button></div><div id="qImportInfo">${resultHtml}</div></div>`;
 }
 function downloadQuestionTemplate(){
   downloadTable('template_import_soal',[QTPL_HEAD,

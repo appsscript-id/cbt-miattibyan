@@ -1326,3 +1326,10 @@ html.booting #bootSplash{display:grid;position:fixed;inset:0;z-index:10;place-it
 #ptr .ptr-spin{width:18px;height:18px;border-width:2.5px;animation:none}
 #ptr.spin .ptr-spin{animation:ptrSpin .7s linear infinite}
 @keyframes ptrSpin{to{transform:rotate(360deg)}}
+
+
+/* ===== Bank soal: tombol Tambah soal / Import, opsi E-F disembunyikan ===== */
+.page-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.q-pane{scroll-margin-top:84px}
+.opt-rows:not(.show-extra) .opt-extra{display:none}
+@media(max-width:560px){.page-actions{width:100%}.page-actions .btn{flex:1 1 auto}}
