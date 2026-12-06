@@ -1086,6 +1086,7 @@ $('adminContent').addEventListener('click',async e=>{
   try{
     if(t==='guru'&&(act==='status'||act==='del')){await aksiGuru(act,id,b.dataset.to);return}
     if(t==='siswa'&&act==='edit'){studentDialog(state.adminData.siswa.find(r=>String(r.SiswaID)===id)||null);return}
+    if(t==='paket'&&act==='edit'){packageDialog(state.adminData.paket.find(r=>String(r.PaketID)===id)||null);return}
     if(t==='soal'&&act==='edit'){questionDialog(state.adminData.soal.find(r=>String(r.SoalID)===id)||null);return}
     if(act==='edit'){state.edit[t]=state.adminData[T.key].find(r=>String(r[T.id])===id)||null;await adminPage(T.page);window.scrollTo({top:0,behavior:'smooth'})}
     else if(act==='cancel'){state.edit[t]=null;await adminPage(TBL[t].page)}
@@ -1137,6 +1138,7 @@ $('adminContent').addEventListener('click',async e=>{
       }finally{b.disabled=false}
     }
     else if(act==='qtpl'){downloadQuestionTemplate()}
+    else if(act==='padd'){packageDialog(null)}
     else if(act==='qadd'){questionDialog(null)}
     else if(act==='qimport'){openQImport()}
     else if(act==='sadd'){studentDialog(null)}
@@ -1423,23 +1425,29 @@ function renderStimulus(){
 /* ---------- Paket ---------- */
 const PEMBAHASAN={TIDAK:'Tidak ditampilkan',SETELAH_JADWAL:'Setelah jadwal berakhir',LANGSUNG:'Langsung setelah selesai'};
 function renderPackages(){
-  const d=state.adminData,ed=state.edit.paket,v=ed||{};
-  const yn=(name,cur)=>`<select name="${name}">${opt('true','Ya',cur)}${opt('','Tidak',!cur)}</select>`;
-  const sel=pj(v.SoalJSON,[]),mat=pj(v.FilterMateri,[]);
-  state.pkg={mode:sel.length?'pilih':mat.length?'materi':'semua',pick:sel.slice(),materi:mat.slice(),manual:pj(v.KomposisiLevel,null)?'0':null};
-  const kom=pj(v.KomposisiLevel,null)||{};
+  const d=state.adminData;
   const komTeks=p=>{const k=pj(p.KomposisiLevel,null);return k?`<br><small class="muted">${LEVEL.map(l=>l+' '+(k[l]||0)).join(' · ')}</small>`:''};
   const sumber=p=>{const s=pj(p.SoalJSON,[]),m=pj(p.FilterMateri,[]);return s.length?s.length+' soal dipilih':m.length?'Materi: '+m.join(', '):'Semua soal aktif'};
-  $('adminContent').innerHTML=pageHead('Paket ujian','Kelompokkan soal menjadi latihan atau simulasi TKA.')
-  +`<div class="panel form-panel"><h3>${formTitle('paket','paket')}</h3><form id="packageForm" class="form-grid"><div><label>Nama paket *</label><input name="nama" required value="${esc(v.NamaPaket||'')}"></div><div><label>Jenis</label><select name="jenis">${opt('LATIHAN','Latihan',v.JenisPaket!=='SIMULASI')}${opt('SIMULASI','Simulasi ujian',v.JenisPaket==='SIMULASI')}</select></div><div><label>Mata pelajaran *</label><select name="mapel">${mapelOpts(v.MataPelajaran||MAPEL_DASAR[0])}</select></div><div><label>Durasi (menit)</label><input name="durasi" type="number" min="1" value="${esc(v.DurasiMenit||60)}"></div><div><label>Jumlah soal (0 = semua)</label><input name="jumlah" type="number" min="0" value="${esc(v.JumlahSoal||0)}"></div><div><label>Acak soal</label>${yn('acak',ed?v.AcakSoal==='YA':true)}</div><div><label>Acak opsi</label>${yn('acakOpsi',ed?v.AcakOpsi==='YA':true)}</div><div><label>Tampilkan nilai ke siswa</label>${yn('tampil',ed?v.TampilkanHasil==='YA':true)}</div><div><label>Pembahasan untuk siswa</label><select name="pembahasan">${Object.keys(PEMBAHASAN).map(k=>opt(k,PEMBAHASAN[k],k===(v.TampilkanPembahasan||'TIDAK'))).join('')}</select></div>
-    <div><label>Sumber soal</label><select name="mode">${opt('semua','Semua soal aktif mapel ini',state.pkg.mode==='semua')}${opt('materi','Filter per materi',state.pkg.mode==='materi')}${opt('pilih','Pilih soal satu per satu',state.pkg.mode==='pilih')}</select></div>
-    <div class="wide" id="pkgSource"></div>
-    <div class="wide"><label>Komposisi tingkat kesulitan (opsional)</label><div class="form-grid">${LEVEL.map(l=>`<div><label>${l} <small class="muted" id="komAda${l}"></small></label><input name="kom${l}" type="number" min="0" step="1" value="${esc(kom[l]||0)}"></div>`).join('')}</div><p class="tiny muted field-note">Isi agar setiap siswa mendapat jumlah soal Mudah, Sedang, dan Sulit yang sama. Jumlah soal dihitung otomatis. Isi 0 semua untuk acak biasa.</p><p class="tiny"><b id="komInfo"></b></p></div>
-    <div class="wide"><label>Deskripsi</label><textarea name="deskripsi">${esc(v.Deskripsi||'')}</textarea></div><div class="form-actions"><button class="btn primary">${ed?'Simpan perubahan':'Simpan paket'}</button>${cancelBtn('paket')}</div></form></div>`
+  $('adminContent').innerHTML=pageHead('Paket ujian','Kelompokkan soal menjadi latihan atau simulasi TKA.',`<div class="page-actions"><button type="button" class="btn primary small-btn" data-act="padd">+ Tambah paket</button></div>`)
   +listPanel('paket','Daftar paket',['Nama Paket','Jenis','Mapel','Durasi','Jumlah Soal','Sumber Soal','Pembahasan','Status','Aksi'],d.paket,p=>[p.NamaPaket,p.JenisPaket,p.MataPelajaran].join(' '),
     p=>[esc(p.NamaPaket),esc(p.JenisPaket),esc(p.MataPelajaran),p.DurasiMenit+' mnt',(p.JumlahSoal>0?esc(p.JumlahSoal):'Semua')+komTeks(p),esc(sumber(p)),esc(PEMBAHASAN[p.TampilkanPembahasan]||PEMBAHASAN.TIDAK),pillStatus(p.Status),actBtns('paket',p.PaketID,p.Status)],
     gOpts('paket',gcPaket(d)));
   paintList('paket');
+}
+function packageDialog(ed){   // ed = paket yang diedit, atau null untuk paket baru. Tampil sebagai dialog.
+  const d=state.adminData,v=ed||{};
+  const yn=(name,cur)=>`<select name="${name}">${opt('true','Ya',cur)}${opt('','Tidak',!cur)}</select>`;
+  const sel=pj(v.SoalJSON,[]),mat=pj(v.FilterMateri,[]);
+  state.pkg={mode:sel.length?'pilih':mat.length?'materi':'semua',pick:sel.slice(),materi:mat.slice(),manual:pj(v.KomposisiLevel,null)?'0':null};
+  const kom=pj(v.KomposisiLevel,null)||{};
+  openModal(ed?'Edit paket':'Tambah paket',
+  `<form id="packageForm" class="dlg-form"><div class="dlg-scroll form-grid"><div><label>Nama paket *</label><input name="nama" required value="${esc(v.NamaPaket||'')}"></div><div><label>Jenis</label><select name="jenis">${opt('LATIHAN','Latihan',v.JenisPaket!=='SIMULASI')}${opt('SIMULASI','Simulasi ujian',v.JenisPaket==='SIMULASI')}</select></div><div><label>Mata pelajaran *</label><select name="mapel">${mapelOpts(v.MataPelajaran||MAPEL_DASAR[0])}</select></div><div><label>Durasi (menit)</label><input name="durasi" type="number" min="1" value="${esc(v.DurasiMenit||60)}"></div><div><label>Jumlah soal (0 = semua)</label><input name="jumlah" type="number" min="0" value="${esc(v.JumlahSoal||0)}"></div><div><label>Acak soal</label>${yn('acak',ed?v.AcakSoal==='YA':true)}</div><div><label>Acak opsi</label>${yn('acakOpsi',ed?v.AcakOpsi==='YA':true)}</div><div><label>Tampilkan nilai ke siswa</label>${yn('tampil',ed?v.TampilkanHasil==='YA':true)}</div><div><label>Pembahasan untuk siswa</label><select name="pembahasan">${Object.keys(PEMBAHASAN).map(k=>opt(k,PEMBAHASAN[k],k===(v.TampilkanPembahasan||'TIDAK'))).join('')}</select></div>
+    <div><label>Sumber soal</label><select name="mode">${opt('semua','Semua soal aktif mapel ini',state.pkg.mode==='semua')}${opt('materi','Filter per materi',state.pkg.mode==='materi')}${opt('pilih','Pilih soal satu per satu',state.pkg.mode==='pilih')}</select></div>
+    <div class="wide" id="pkgSource"></div>
+    <div class="wide"><label>Komposisi tingkat kesulitan (opsional)</label><div class="form-grid">${LEVEL.map(l=>`<div><label>${l} <small class="muted" id="komAda${l}"></small></label><input name="kom${l}" type="number" min="0" step="1" value="${esc(kom[l]||0)}"></div>`).join('')}</div><p class="tiny muted field-note">Isi agar setiap siswa mendapat jumlah soal Mudah, Sedang, dan Sulit yang sama. Jumlah soal dihitung otomatis. Isi 0 semua untuk acak biasa.</p><p class="tiny"><b id="komInfo"></b></p></div>
+    <div class="wide"><label>Deskripsi</label><textarea name="deskripsi">${esc(v.Deskripsi||'')}</textarea></div></div><div class="dlg-foot"><button type="button" class="btn light" id="pCancel">Batal</button><button class="btn primary">${ed?'Simpan perubahan':'Simpan paket'}</button></div></form>`);
+  $('modal').classList.add('modal-qdlg');
+  $('pCancel').onclick=closeModal;
   const F=$('packageForm'),E=F.elements;
   E.mode.onchange=()=>{state.pkg.mode=E.mode.value;paintPkgSource()};
   E.mapel.onchange=paintPkgSource;
@@ -1455,7 +1463,7 @@ function renderPackages(){
     if(kurang.length){toast('Soal tidak cukup: '+kurang.join('; '));return}
     const x={komposisi:K,nama:E.nama.value,jenis:E.jenis.value,mapel:E.mapel.value,durasi:E.durasi.value,jumlah:E.jumlah.value,acak:E.acak.value==='true',acakOpsi:E.acakOpsi.value==='true',tampil:E.tampil.value==='true',pembahasan:E.pembahasan.value,deskripsi:E.deskripsi.value,
       materi:P.mode==='materi'?P.materi:[],soal:P.mode==='pilih'?P.pick:[]};
-    if(ed)x.id=ed.PaketID;try{const r=await call('apiSavePackage',state.token,x);toast(komTotal(K)&&!(r&&r.komposisi)?'Paket tersimpan, tetapi komposisi diabaikan. Perbarui Code.gs lalu deploy versi baru.':ed?'Perubahan tersimpan':'Paket tersimpan');state.edit.paket=null;adminPage('packages',true)}catch(err){toast(err.message)}};
+    if(ed)x.id=ed.PaketID;try{const r=await call('apiSavePackage',state.token,x);toast(komTotal(K)&&!(r&&r.komposisi)?'Paket tersimpan, tetapi komposisi diabaikan. Perbarui Code.gs lalu deploy versi baru.':ed?'Perubahan tersimpan':'Paket tersimpan');closeModal();adminPage('packages',true)}catch(err){toast(err.message)}};
 }
 function pkgQuestions(){const F=$('packageForm');const m=F.elements.mapel.value;return state.adminData.soal.filter(q=>q.MataPelajaran===m)}
 /* Soal aktif sesuai sumber yang sedang dipilih di form paket */
