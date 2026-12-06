@@ -1362,3 +1362,11 @@ html.booting #bootSplash{display:grid;position:fixed;inset:0;z-index:10;place-it
 .bank-actions .btn{white-space:nowrap}
 @media(max-width:560px){.bank-actions{width:100%;display:grid;grid-template-columns:1fr 1fr}.bank-actions .btn{min-width:0;width:100%}.bank-actions .btn.primary{grid-column:1/-1}}
 
+
+/* Unggah gambar di form soal */
+.img-pick{display:flex;gap:4px;min-width:0;align-items:stretch}
+.img-pick>input[type=text],.img-pick>input:not([type]){flex:1;min-width:0;text-overflow:ellipsis}
+.img-pick input.is-data{color:#13815d;background:#f3fbf7}
+.img-pick-btn{flex:none;padding:0 10px;white-space:nowrap}
+.dlg-scroll .wide>.img-pick{max-width:100%}
+@media(max-width:560px){.opt-row>.img-pick{grid-column:2}}
