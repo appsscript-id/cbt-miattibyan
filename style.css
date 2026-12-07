@@ -1370,3 +1370,30 @@ html.booting #bootSplash{display:grid;position:fixed;inset:0;z-index:10;place-it
 .img-pick-btn{flex:none;padding:0 10px;white-space:nowrap}
 .dlg-scroll .wide>.img-pick{max-width:100%}
 @media(max-width:560px){.opt-row>.img-pick{grid-column:2}}
+
+/* ---------- Pratinjau soal (tombol mata di Bank Soal) ---------- */
+.data-table .actions .btn.btn-eye{min-width:36px;width:36px;padding:0}
+.btn-eye svg{display:block}
+.modal-pv .modal-card{width:min(820px,100%)}
+.pv-wrap{padding:14px 20px 18px}
+.pv-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.pv-soal{font-size:15px;border:1px solid #e3e8f3;border-radius:14px;padding:6px 18px 18px;background:#fff}
+.pv-soal .stimulus{margin:.9em 0 0;padding:.85em 1.1em;max-height:34vh;flex:none}
+.pv-soal .question-hint{margin-top:1em;font-size:.88em;padding:.5em .9em;border-radius:.7em}
+.pv-soal .question-text{font-size:1.32em;line-height:1.5;margin:.9em 0 1.15em;color:var(--ink)}
+.pv-soal .question-image,.pv-soal .q-img{max-height:40vh}
+.pv-soal .question-image{margin:0 0 1.2em}
+.pv-soal .options{display:flex;flex-direction:column;gap:.78em}
+.pv-soal .option{align-items:center;gap:1.05em;min-height:3.6em;padding:.7em 1.1em;border:1px solid #e3e8f3;border-radius:.95em;font-size:1.04em;line-height:1.5;cursor:default}
+.pv-soal .option-key{height:2.2em;width:2.2em;flex:0 0 2.2em;border-radius:.6em;font-size:1em}
+.pv-soal .bs-row{margin:0 0 .6em;min-height:3.6em;padding:.7em 1.1em;border:1px solid #e3e8f3;border-radius:.95em;font-size:1.04em;gap:1em}
+.pv-soal .bs-btns button{padding:.5em 1.3em;min-width:5.5em;border-width:2px;border-radius:.7em;pointer-events:none}
+.pv-kunci{display:none;margin-top:16px;padding:10px 14px;border-radius:10px;background:#eefaf4;border:1px solid #bfe6d2;color:#0f5f44;font-size:.92em}
+.pv-pemb{margin-top:6px;white-space:pre-wrap;line-height:1.6}
+.pv-show-key .pv-kunci{display:block}
+.pv-show-key .option[data-benar]{border-color:#15966b;background:#e8f7f1}
+.pv-show-key .option[data-benar] .option-key{background:#15966b;border-color:#15966b;color:#fff}
+.pv-show-key .option.multi[data-benar] .option-key::after{content:"✓"}
+.pv-show-key .bs-btns button[data-k="B"]{background:#e8f7f1;border-color:#15966b;color:#0f7a56}
+.pv-show-key .bs-btns button[data-k="S"]{background:#fdecee;border-color:#d9485f;color:#b5263d}
+.pv-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px}

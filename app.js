@@ -200,7 +200,7 @@ function img(url,cls){return String(url||'').trim()?`<img class="${cls||'q-img'}
 function pj(s,d){try{const v=JSON.parse(s||'');return v==null?d:v}catch(e){return d}}
 function debounce(fn,ms){let t;return(...a)=>{clearTimeout(t);t=setTimeout(()=>fn(...a),ms)}}
 function openModal(title,html){$('modalTitle').textContent=title;$('modalBody').innerHTML=html;$('modal').classList.remove('hidden');document.body.classList.add('no-scroll');$('modalBody').scrollTop=0;math($('modalBody'))}
-function closeModal(){if(state.confirmRes){const f=state.confirmRes;state.confirmRes=null;f(false);return}$('modal').classList.add('hidden');state.importRes=null;$('modal').classList.remove('modal-token','modal-dlg','modal-qdlg','modal-narrow');document.body.classList.remove('no-scroll');$('modalBody').innerHTML='';state.modalData=null}
+function closeModal(){if(state.confirmRes){const f=state.confirmRes;state.confirmRes=null;f(false);return}$('modal').classList.add('hidden');state.importRes=null;$('modal').classList.remove('modal-token','modal-dlg','modal-qdlg','modal-narrow','modal-pv');document.body.classList.remove('no-scroll');$('modalBody').innerHTML='';state.modalData=null}
 $('modalClose').onclick=closeModal;$('modal').addEventListener('click',e=>{if(e.target.id==='modal'&&!$('modal').classList.contains('modal-qdlg'))closeModal()});   // dialog soal/import: klik latar tidak menutup (cegah isian hilang)
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('modal').classList.contains('hidden'))closeModal()});
 
@@ -852,9 +852,9 @@ function paintList(key){
   if(SEL[key])updateBulk(key);
   if(D.afterPaint)D.afterPaint();
 }
-function actBtns(t,id,status,extra=''){
+function actBtns(t,id,status,extra='',pre=''){
   const off=String(status)==='NONAKTIF',a=`data-t="${t}" data-id="${esc(id)}"`;
-  return `<div class="actions"><button class="btn light mini" data-act="edit" ${a}>Edit</button>${extra}<button class="btn light mini" data-act="status" ${a} data-to="${off?'AKTIF':'NONAKTIF'}">${off?'Aktifkan':'Nonaktifkan'}</button><button class="btn danger mini" data-act="del" ${a}>Hapus</button></div>`;
+  return `<div class="actions">${pre}<button class="btn light mini" data-act="edit" ${a}>Edit</button>${extra}<button class="btn light mini" data-act="status" ${a} data-to="${off?'AKTIF':'NONAKTIF'}">${off?'Aktifkan':'Nonaktifkan'}</button><button class="btn danger mini" data-act="del" ${a}>Hapus</button></div>`;
 }
 const TBL={
   siswa:{key:'siswa',id:'SiswaID',page:'students',name:r=>r.NamaSiswa},
@@ -1088,6 +1088,7 @@ $('adminContent').addEventListener('click',async e=>{
     if(t==='siswa'&&act==='edit'){studentDialog(state.adminData.siswa.find(r=>String(r.SiswaID)===id)||null);return}
     if(t==='paket'&&act==='edit'){packageDialog(state.adminData.paket.find(r=>String(r.PaketID)===id)||null);return}
     if(t==='jadwal'&&act==='edit'){scheduleDialog(state.adminData.jadwal.find(r=>String(r.JadwalID)===id)||null);return}
+    if(t==='soal'&&act==='qpreview'){previewSoal(id);return}
     if(t==='soal'&&act==='edit'){questionDialog(state.adminData.soal.find(r=>String(r.SoalID)===id)||null);return}
     if(act==='edit'){state.edit[t]=state.adminData[T.key].find(r=>String(r[T.id])===id)||null;await adminPage(T.page);window.scrollTo({top:0,behavior:'smooth'})}
     else if(act==='cancel'){state.edit[t]=null;await adminPage(TBL[t].page)}
@@ -1272,6 +1273,39 @@ function formQuestion(F){
   return {mapel:E.mapel.value,tipe:t,materi:E.materi.value,level:E.level.value,stimulusId:E.stimulusId.value,pertanyaan:E.pertanyaan.value,gambar:E.gambar.value,pembahasan:E.pembahasan.value,
     opsi:KODE.map(k=>({kode:k,teks:E['opsi'+k].value,gambar:E['gbr'+k].value,benar:t==='BS'?E['bs'+k].value==='B':E['kunci'+k].checked}))};
 }
+/* ---------- Pratinjau soal (tampilan seperti yang dilihat siswa) ---------- */
+const EYE_SVG='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+function previewSoal(id){
+  const d=state.adminData,q=(d.soal||[]).find(r=>String(r.SoalID)===String(id));if(!q){toast('Soal tidak ditemukan.');return}
+  const tipe=q.TipeSoal||'PG',multi=tipe==='PGK';
+  const s=q.StimulusID?(d.stimulus||[]).find(z=>String(z.StimulusID)===String(q.StimulusID)):null;
+  const ops=(d.opsi||[]).filter(o=>String(o.SoalID)===String(q.SoalID)&&(String(o.TeksOpsi||'').trim()||String(o.GambarURL||'').trim()))
+    .sort((x,y)=>String(x.KodeOpsi).localeCompare(String(y.KodeOpsi)));
+  const daftar=listFiltered('soal'),pos=daftar.findIndex(r=>String(r.SoalID)===String(q.SoalID));
+  const L=i=>String.fromCharCode(65+i);
+  let opsiHtml;
+  if(tipe==='BS'){
+    opsiHtml=ops.map((o,i)=>{const b=o.IsKunci==='YA';return `<div class="bs-row"><span class="bs-text"><b>${i+1}.</b> ${esc(o.TeksOpsi)}${img(o.GambarURL,'opt-img-v')}</span><span class="bs-btns"><button type="button" tabindex="-1"${b?' data-k="B"':''}>Benar</button><button type="button" tabindex="-1"${b?'':' data-k="S"'}>Salah</button></span></div>`}).join('');
+  }else{
+    opsiHtml=ops.map((o,i)=>`<div class="option ${multi?'multi':''}"${o.IsKunci==='YA'?' data-benar="1"':''}><span class="option-key">${multi?'':L(i)}</span><span>${multi?`<b>${L(i)}.</b> `:''}${esc(o.TeksOpsi)}${img(o.GambarURL,'opt-img-v')}</span></div>`).join('');
+  }
+  const kunci=tipe==='BS'?ops.map((o,i)=>(i+1)+'. '+(o.IsKunci==='YA'?'Benar':'Salah')).join(' · '):ops.map((o,i)=>o.IsKunci==='YA'?L(i):'').filter(Boolean).join(', ');
+  const pemb=String(q.Pembahasan||'').trim();
+  const nav=daftar.length>1&&pos>=0?`<div class="pv-nav"><button type="button" class="btn light mini" data-pvgo="${pos-1}"${pos<=0?' disabled':''}>‹ Sebelumnya</button><span class="muted tiny">Soal ${pos+1} dari ${daftar.length}</span><button type="button" class="btn light mini" data-pvgo="${pos+1}"${pos>=daftar.length-1?' disabled':''}>Berikutnya ›</button></div>`:'';
+  openModal('Pratinjau soal',`<div class="pv-wrap">
+    <div class="pv-bar"><span class="muted tiny">Tampilan siswa · ${esc(TIPE[tipe]||tipe)} · ${esc(q.TingkatKesulitan||'Sedang')}${q.MataPelajaran?' · '+esc(q.MataPelajaran):''}</span><button type="button" class="btn light mini" id="pvKey">Tampilkan kunci jawaban</button></div>
+    <div class="pv-soal" id="pvSoal">
+      ${s?`<div class="stimulus"><div class="stim-title">📖 ${esc(s.Judul)}</div><div class="stim-text">${esc(s.Teks)}</div>${img(s.GambarURL)}</div>`:''}
+      ${HINT[tipe]?`<div class="question-hint">${esc(HINT[tipe])}</div>`:''}
+      <div class="question-text">${esc(q.Pertanyaan||'')}</div>${img(q.GambarURL,'question-image')}
+      <div class="options">${opsiHtml||'<p class="muted">Soal ini belum memiliki opsi jawaban.</p>'}</div>
+      <div class="pv-kunci"><div><b>Kunci jawaban:</b> ${esc(kunci||'-')}</div>${pemb?`<div class="pv-pemb"><b>Pembahasan:</b> ${esc(pemb)}</div>`:''}</div>
+    </div>${nav}</div>`);
+  $('modal').classList.add('modal-pv');
+  const kb=$('pvKey'),box=$('pvSoal');
+  kb.onclick=()=>{const on=box.classList.toggle('pv-show-key');kb.textContent=on?'Sembunyikan kunci jawaban':'Tampilkan kunci jawaban'};
+  $('modalBody').querySelectorAll('[data-pvgo]').forEach(b=>b.onclick=()=>{const r=daftar[Number(b.dataset.pvgo)];if(r)previewSoal(r.SoalID)});
+}
 function renderQuestions(){
   const d=state.adminData;
   const stName=id=>(d.stimulus.find(s=>s.StimulusID===id)||{}).Judul||'';
@@ -1280,7 +1314,7 @@ function renderQuestions(){
   +listPanel('soal','Daftar soal',['<input type="checkbox" data-selall="soal" title="Pilih semua di halaman ini">','Mapel / materi','Pertanyaan','Tipe · tingkat','Dibuat','Sumber','Status','Aksi'],d.soal,q=>[q.MataPelajaran,q.TipeSoal,q.Materi,q.Pertanyaan,stName(q.StimulusID)].join(' '),
     q=>{const t=String(q.Pertanyaan||''),tg=ymd(q.DibuatPada),sc=srcSoal(q),lencana=(q.GambarURL?'<span class="pill info">Gambar</span> ':'')+(q.StimulusID?`<span class="pill info">📖 ${esc(stName(q.StimulusID)||'bacaan')}</span>`:'');
       const sm=sc==='imp'?`<span class="pill info">Import ${tg?esc(tglID(tg).replace(/ \d{4}$/,'')):''}</span>`:sc==='manual'?'<span class="pill grey">Manual</span>':'<span class="muted tiny">Data lama</span>';
-      return [`<input type="checkbox" data-sel="soal" value="${esc(q.SoalID)}"${SEL.soal.has(String(q.SoalID))?' checked':''}>`,`<div>${esc(q.MataPelajaran)}</div><div class="muted tiny">${esc(q.Materi)}</div>`,(lencana?lencana+'<br>':'')+esc(t.length>110?t.slice(0,110)+'…':t),esc(q.TipeSoal||'PG')+' · '+esc(q.TingkatKesulitan||'Sedang'),tg?esc(tglID(tg)):'-',sm,pillStatus(q.Status),actBtns('soal',q.SoalID,q.Status)]},
+      return [`<input type="checkbox" data-sel="soal" value="${esc(q.SoalID)}"${SEL.soal.has(String(q.SoalID))?' checked':''}>`,`<div>${esc(q.MataPelajaran)}</div><div class="muted tiny">${esc(q.Materi)}</div>`,(lencana?lencana+'<br>':'')+esc(t.length>110?t.slice(0,110)+'…':t),esc(q.TipeSoal||'PG')+' · '+esc(q.TingkatKesulitan||'Sedang'),tg?esc(tglID(tg)):'-',sm,pillStatus(q.Status),actBtns('soal',q.SoalID,q.Status,'',`<button type="button" class="btn light mini btn-eye" data-act="qpreview" data-t="soal" data-id="${esc(q.SoalID)}" title="Pratinjau soal (tampilan siswa)" aria-label="Pratinjau soal">${EYE_SVG}</button>`)]},
     {filterHtml:soalFilterHtml(d.soal),pred:soalPred,sortFn:soalSort,isFilt:soalIsFilt,afterPaint:paintSoalAct});
   paintList('soal');
 }
