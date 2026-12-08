@@ -1475,3 +1475,31 @@ html.booting #bootSplash{display:grid;position:fixed;inset:0;z-index:10;place-it
 /* ===== HP: beri ruang gulir saat keyboard terbuka agar kolom isian bisa digeser ke atas keyboard (v1.8.60) ===== */
 html.kb-open body{padding-bottom:var(--kb,0px)}
 input,textarea,select{scroll-margin:24vh 0}
+
+/* ===== Filter Bank Soal & daftar lain: kotak dan tombol dirapikan (v1.8.61) ===== */
+.sf{padding:16px 18px 14px;border-radius:14px;background:#f8faff}
+.sf-grid,.sf-grid.r2{grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 16px;margin:0 0 14px}
+.sf-grid.auto{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.sf label{display:flex;align-items:center;gap:6px;min-height:16px;margin:0 0 6px;font-size:12px;font-weight:700;color:#45516a}
+.sf-new{margin:0;padding:0 6px;font-size:9px;line-height:1.55;vertical-align:baseline}
+.sf select,.sf .dtx>input[type=text],.sf input[type=date]{width:100%;height:38px;margin:0;padding:0 12px;font-size:13px;line-height:1.2;color:var(--ink);background-color:#fff;border:1px solid #d5ddec;border-radius:10px;box-shadow:none}
+.sf select{-webkit-appearance:none;appearance:none;padding-right:34px;cursor:pointer;background-repeat:no-repeat;background-position:right 12px center;background-size:14px;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")}
+.sf select:hover,.sf .dtx>input[type=text]:hover{border-color:#b4c4e6}
+.sf select:focus,.sf .dtx>input[type=text]:focus{outline:0;border-color:#2f62e0;box-shadow:0 0 0 3px rgba(47,98,224,.15)}
+.sf .dtx{gap:0}
+.sf .dtx>input[type=text]{border-radius:10px 0 0 10px;border-right:0}
+.sf .dtx-btn{display:flex;align-items:center;justify-content:center;width:40px;height:38px;padding:0;font-size:15px;background:#f1f5fd;border:1px solid #d5ddec;border-radius:0 10px 10px 0}
+.sf .dtx-btn:hover{background:#e6eefc;border-color:#b4c4e6}
+.sf .dtx-nat{width:40px}
+.sf-quick{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0;padding-top:14px;border-top:1px solid #e6ebf5}
+.sf-quick .t{margin:0 4px 0 0;font-size:12px;font-weight:700;color:#45516a}
+.sf-sep{width:1px;height:18px;margin:0 6px;background:#d5ddec}
+.sf-chip{display:inline-flex;align-items:center;height:28px;padding:0 13px;font-size:12px;font-weight:600;line-height:1;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+.sf-chip:hover{background:#f3f7ff}
+.sf-chip.on:hover{background:#e3edff}
+.sf-act{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-height:28px;margin-top:12px}
+.sf-act .muted{font-size:12px}
+@media(max-width:900px){.sf-grid,.sf-grid.r2{grid-template-columns:1fr 1fr}}
+@media(max-width:560px){.sf-grid,.sf-grid.r2{gap:12px}.sf-sep{display:none}.sf select,.sf .dtx>input[type=text]{padding-left:10px;font-size:12px}.sf select{padding-right:26px;background-position:right 8px center}}
+@media(max-width:340px){.sf-grid,.sf-grid.r2{grid-template-columns:1fr}}
