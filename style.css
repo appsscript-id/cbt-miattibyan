@@ -1416,3 +1416,10 @@ html.booting #bootSplash{display:grid;position:fixed;inset:0;z-index:10;place-it
 .ls-kunci{break-inside:auto}
 .ls-kgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px 8mm;margin-top:10px}
 .ls-kgrid>div{white-space:nowrap}
+
+/* ===== Login: ilustrasi siswa di samping kotak soal (v1.8.54) ===== */
+#loginView .lb-stage{display:flex;align-items:flex-end;gap:clamp(14px,2vw,34px);margin-top:6px}
+#loginView .lb-stage .lb-demo{margin-top:0;flex:1 1 340px;min-width:0}
+#loginView .lb-kids{flex:0 0 auto;width:auto;height:clamp(190px,16vw,300px);margin-bottom:-4px;filter:drop-shadow(0 12px 18px rgba(2,8,30,.28));user-select:none;-webkit-user-drag:none;pointer-events:none}
+@media(max-width:960px){#loginView .lb-stage{display:none}}
+@media(min-width:1800px){#loginView .lb-stage .lb-demo{flex-basis:clamp(360px,27vw,500px)}#loginView .lb-kids{height:clamp(300px,18vw,420px)}}
