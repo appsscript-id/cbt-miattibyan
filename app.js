@@ -1047,7 +1047,7 @@ function gcPaket(d){
     {k:'sumber',label:'Sumber soal',opts:[['semua','Semua soal aktif mapel'],['materi','Filter per materi'],['pilih','Soal dipilih satu per satu']],test:(p,v)=>sm(p)===v},
     {k:'pakai',label:'Pemakaian',opts:[['dipakai','Dipakai jadwal'],['belum','Belum dipakai jadwal']],test:(p,v)=>v==='dipakai'?(jp[p.PaketID]||0)>0:!(jp[p.PaketID]>0)}],
     date:{label:'Dibuat',get:p=>p.DibuatPada,quick:QUICK},
-    toggles:[{k:'kom',label:'Pakai komposisi tingkat',test:p=>!!pj(p.KomposisiLevel,null)},{k:'acak',label:'Soal diacak',test:p=>p.AcakSoal==='YA'}],
+    toggles:[{k:'kom',label:'Pakai komposisi soal',test:p=>!!(pj(p.KomposisiLevel,null)||pj(p.KomposisiTipe,null))},{k:'acak',label:'Soal diacak',test:p=>p.AcakSoal==='YA'}],
     sorts:[['new','Terbaru dibuat',tglDesc('DibuatPada')],['az','Nama A–Z',(a,b)=>nat(a.NamaPaket,b.NamaPaket)],['dur','Durasi terlama',(a,b)=>(Number(b.DurasiMenit)||0)-(Number(a.DurasiMenit)||0)]]};
 }
 function jStat(j){const n=Date.now(),mu=new Date(j.TanggalMulai).getTime(),se=new Date(j.TanggalSelesai).getTime();return se<n?'selesai':String(j.Status)==='NONAKTIF'?'nonaktif':mu>n?'terjadwal':'berlangsung'}
@@ -1267,6 +1267,8 @@ document.addEventListener('change',async e=>{
 });
 const TIPE={PG:'Pilihan ganda',PGK:'Pilihan ganda kompleks',BS:'Benar / Salah'};
 const LEVEL=['Mudah','Sedang','Sulit'];
+const TIPE_K=['PG','PGK','BS'];
+const TIPE_PENDEK={PG:'Pilihan ganda',PGK:'PG kompleks',BS:'Benar / Salah'};
 function materiOf(soal,mapel){return [...new Set(soal.filter(q=>!mapel||q.MataPelajaran===mapel).map(q=>String(q.Materi||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b))}
 function formQuestion(F){
   const E=F.elements,t=E.tipe.value;
@@ -1515,7 +1517,7 @@ function renderStimulus(){
 const PEMBAHASAN={TIDAK:'Tidak ditampilkan',SETELAH_JADWAL:'Setelah jadwal berakhir',LANGSUNG:'Langsung setelah selesai'};
 function renderPackages(){
   const d=state.adminData;
-  const komTeks=p=>{const k=pj(p.KomposisiLevel,null);return k?`<br><small class="muted">${LEVEL.map(l=>l+' '+(k[l]||0)).join(' · ')}</small>`:''};
+  const komTeks=p=>{const k=pj(p.KomposisiLevel,null),t=pj(p.KomposisiTipe,null),b=[];if(k)b.push(LEVEL.map(l=>l+' '+(k[l]||0)).join(' · '));if(t)b.push(TIPE_K.map(x=>TIPE_PENDEK[x]+' '+(t[x]||0)).join(' · '));return b.length?`<br><small class="muted">${b.join('<br>')}</small>`:''};
   const sumber=p=>{const s=pj(p.SoalJSON,[]),m=pj(p.FilterMateri,[]);return s.length?s.length+' soal dipilih':m.length?'Materi: '+m.join(', '):'Semua soal aktif'};
   $('adminContent').innerHTML=pageHead('Paket ujian','Kelompokkan soal menjadi latihan atau simulasi TKA.',`<div class="page-actions"><button type="button" class="btn primary small-btn" data-act="padd">+ Tambah paket</button></div>`)
   +listPanel('paket','Daftar paket',['Nama Paket','Jenis','Mapel','Durasi','Jumlah Soal','Sumber Soal','Pembahasan','Status','Aksi'],d.paket,p=>[p.NamaPaket,p.JenisPaket,p.MataPelajaran].join(' '),
@@ -1527,14 +1529,21 @@ function packageDialog(ed){   // ed = paket yang diedit, atau null untuk paket b
   const d=state.adminData,v=ed||{};
   const yn=(name,cur)=>`<select name="${name}">${opt('true','Ya',cur)}${opt('','Tidak',!cur)}</select>`;
   const sel=pj(v.SoalJSON,[]),mat=pj(v.FilterMateri,[]);
-  state.pkg={mode:sel.length?'pilih':mat.length?'materi':'semua',pick:sel.slice(),materi:mat.slice(),manual:pj(v.KomposisiLevel,null)?'0':null};
-  const kom=pj(v.KomposisiLevel,null)||{};
+  state.pkg={mode:sel.length?'pilih':mat.length?'materi':'semua',pick:sel.slice(),materi:mat.slice(),manual:(pj(v.KomposisiLevel,null)||pj(v.KomposisiTipe,null))?'0':null};
+  const kom=pj(v.KomposisiLevel,null)||{},komT=pj(v.KomposisiTipe,null)||{};
+  const komBox=(judul,pre,keys,lab,data,ada)=>`<div class="wide"><label>${judul}</label><div class="kom-row">${keys.map(k=>`<div><label>${lab(k)} <small class="muted" id="${ada}${k}"></small></label><input name="${pre}${k}" type="number" min="0" step="1" value="${esc(data[k]||0)}"></div>`).join('')}</div></div>`;
   openModal(ed?'Edit paket':'Tambah paket',
-  `<form id="packageForm" class="dlg-form"><div class="dlg-scroll form-grid"><div><label>Nama paket *</label><input name="nama" required value="${esc(v.NamaPaket||'')}"></div><div><label>Jenis</label><select name="jenis">${opt('LATIHAN','Latihan',v.JenisPaket!=='SIMULASI')}${opt('SIMULASI','Simulasi ujian',v.JenisPaket==='SIMULASI')}</select></div><div><label>Mata pelajaran *</label><select name="mapel">${mapelOpts(v.MataPelajaran||MAPEL_DASAR[0])}</select></div><div><label>Durasi (menit)</label><input name="durasi" type="number" min="1" value="${esc(v.DurasiMenit||60)}"></div><div><label>Jumlah soal (0 = semua)</label><input name="jumlah" type="number" min="0" value="${esc(v.JumlahSoal||0)}"></div><div><label>Acak soal</label>${yn('acak',ed?v.AcakSoal==='YA':true)}</div><div><label>Acak opsi</label>${yn('acakOpsi',ed?v.AcakOpsi==='YA':true)}</div><div><label>Tampilkan nilai ke siswa</label>${yn('tampil',ed?v.TampilkanHasil==='YA':true)}</div><div><label>Pembahasan untuk siswa</label><select name="pembahasan">${Object.keys(PEMBAHASAN).map(k=>opt(k,PEMBAHASAN[k],k===(v.TampilkanPembahasan||'TIDAK'))).join('')}</select></div>
-    <div><label>Sumber soal</label><select name="mode">${opt('semua','Semua soal aktif mapel ini',state.pkg.mode==='semua')}${opt('materi','Filter per materi',state.pkg.mode==='materi')}${opt('pilih','Pilih soal satu per satu',state.pkg.mode==='pilih')}</select></div>
+  `<form id="packageForm" class="dlg-form"><div class="dlg-scroll pkg-grid">
+    <div class="s2"><label>Nama paket *</label><input name="nama" required value="${esc(v.NamaPaket||'')}"></div><div><label>Jenis</label><select name="jenis">${opt('LATIHAN','Latihan',v.JenisPaket!=='SIMULASI')}${opt('SIMULASI','Simulasi ujian',v.JenisPaket==='SIMULASI')}</select></div>
+    <div><label>Mata pelajaran *</label><select name="mapel">${mapelOpts(v.MataPelajaran||MAPEL_DASAR[0])}</select></div><div><label>Durasi (menit)</label><input name="durasi" type="number" min="1" value="${esc(v.DurasiMenit||60)}"></div><div><label>Jumlah soal (0 = semua)</label><input name="jumlah" type="number" min="0" value="${esc(v.JumlahSoal||0)}"></div>
+    <div><label>Acak soal</label>${yn('acak',ed?v.AcakSoal==='YA':true)}</div><div><label>Acak opsi</label>${yn('acakOpsi',ed?v.AcakOpsi==='YA':true)}</div><div><label>Tampilkan nilai ke siswa</label>${yn('tampil',ed?v.TampilkanHasil==='YA':true)}</div>
+    <div><label>Pembahasan untuk siswa</label><select name="pembahasan">${Object.keys(PEMBAHASAN).map(k=>opt(k,PEMBAHASAN[k],k===(v.TampilkanPembahasan||'TIDAK'))).join('')}</select></div>
+    <div class="s2"><label>Sumber soal</label><select name="mode">${opt('semua','Semua soal aktif mapel ini',state.pkg.mode==='semua')}${opt('materi','Filter per materi',state.pkg.mode==='materi')}${opt('pilih','Pilih soal satu per satu',state.pkg.mode==='pilih')}</select></div>
     <div class="wide" id="pkgSource"></div>
-    <div class="wide"><label>Komposisi tingkat kesulitan (opsional)</label><div class="form-grid">${LEVEL.map(l=>`<div><label>${l} <small class="muted" id="komAda${l}"></small></label><input name="kom${l}" type="number" min="0" step="1" value="${esc(kom[l]||0)}"></div>`).join('')}</div><p class="tiny muted field-note">Isi agar setiap siswa mendapat jumlah soal Mudah, Sedang, dan Sulit yang sama. Jumlah soal dihitung otomatis. Isi 0 semua untuk acak biasa.</p><p class="tiny"><b id="komInfo"></b></p></div>
-    <div class="wide"><label>Deskripsi</label><textarea name="deskripsi">${esc(v.Deskripsi||'')}</textarea></div></div><div class="dlg-foot"><button type="button" class="btn light" id="pCancel">Batal</button><button class="btn primary">${ed?'Simpan perubahan':'Simpan paket'}</button></div></form>`);
+    ${komBox('Komposisi tingkat kesulitan (opsional)','kom',LEVEL,l=>l,kom,'komAda')}
+    ${komBox('Komposisi tipe soal (opsional)','kt',TIPE_K,t=>TIPE_PENDEK[t],komT,'ktAda')}
+    <div class="wide"><p class="tiny muted field-note">Isi agar setiap siswa mendapat jumlah soal yang sama per tingkat dan/atau per tipe. Jumlah soal dihitung otomatis. Bila keduanya diisi, totalnya harus sama. Isi 0 semua untuk acak biasa.</p><p class="tiny"><b id="komInfo"></b></p></div>
+    <div class="wide"><label>Deskripsi</label><textarea name="deskripsi" rows="2">${esc(v.Deskripsi||'')}</textarea></div></div><div class="dlg-foot"><button type="button" class="btn light" id="pCancel">Batal</button><button class="btn primary">${ed?'Simpan perubahan':'Simpan paket'}</button></div></form>`);
   $('modal').classList.add('modal-qdlg');
   $('pCancel').onclick=closeModal;
   const F=$('packageForm'),E=F.elements;
@@ -1543,16 +1552,18 @@ function packageDialog(ed){   // ed = paket yang diedit, atau null untuk paket b
   E.jumlah.oninput=pkgCount;
   E.acak.onchange=pkgCount;
   LEVEL.forEach(l=>E['kom'+l].oninput=pkgCount);
+  TIPE_K.forEach(t=>E['kt'+t].oninput=pkgCount);
   paintPkgSource();
   F.onsubmit=async e=>{e.preventDefault();const P=state.pkg;
     if(P.mode==='materi'&&!P.materi.length){toast('Centang minimal satu materi.');return}
     if(P.mode==='pilih'&&!P.pick.length){toast('Pilih minimal satu soal.');return}
-    const K=komInput(),kurang=komKurang(K);
-    if(LEVEL.some(l=>K[l]<0||!Number.isInteger(K[l]))){toast('Komposisi harus bilangan bulat 0 atau lebih.');return}
+    const K=komInput(),T=ktInput(),kurang=komKurang(K).concat(ktKurang(T));
+    if(LEVEL.some(l=>K[l]<0||!Number.isInteger(K[l]))||TIPE_K.some(t=>T[t]<0||!Number.isInteger(T[t]))){toast('Komposisi harus bilangan bulat 0 atau lebih.');return}
+    if(komSelisih(K,T)){toast('Total komposisi tingkat ('+komTotal(K)+') dan komposisi tipe ('+ktTotal(T)+') harus sama.');return}
     if(kurang.length){toast('Soal tidak cukup: '+kurang.join('; '));return}
-    const x={komposisi:K,nama:E.nama.value,jenis:E.jenis.value,mapel:E.mapel.value,durasi:E.durasi.value,jumlah:E.jumlah.value,acak:E.acak.value==='true',acakOpsi:E.acakOpsi.value==='true',tampil:E.tampil.value==='true',pembahasan:E.pembahasan.value,deskripsi:E.deskripsi.value,
+    const x={komposisi:K,komposisiTipe:T,nama:E.nama.value,jenis:E.jenis.value,mapel:E.mapel.value,durasi:E.durasi.value,jumlah:E.jumlah.value,acak:E.acak.value==='true',acakOpsi:E.acakOpsi.value==='true',tampil:E.tampil.value==='true',pembahasan:E.pembahasan.value,deskripsi:E.deskripsi.value,
       materi:P.mode==='materi'?P.materi:[],soal:P.mode==='pilih'?P.pick:[]};
-    if(ed)x.id=ed.PaketID;try{const r=await call('apiSavePackage',state.token,x);toast(komTotal(K)&&!(r&&r.komposisi)?'Paket tersimpan, tetapi komposisi diabaikan. Perbarui Code.gs lalu deploy versi baru.':ed?'Perubahan tersimpan':'Paket tersimpan');closeModal();adminPage('packages',true)}catch(err){toast(err.message)}};
+    if(ed)x.id=ed.PaketID;try{const r=await call('apiSavePackage',state.token,x);toast(((komTotal(K)&&!(r&&r.komposisi))||(ktTotal(T)&&!(r&&r.komposisiTipe)))?'Paket tersimpan, tetapi komposisi diabaikan. Perbarui Code.gs lalu deploy versi baru.':ed?'Perubahan tersimpan':'Paket tersimpan');closeModal();adminPage('packages',true)}catch(err){toast(err.message)}};
 }
 function pkgQuestions(){const F=$('packageForm');const m=F.elements.mapel.value;return state.adminData.soal.filter(q=>q.MataPelajaran===m)}
 /* Soal aktif sesuai sumber yang sedang dipilih di form paket */
@@ -1564,16 +1575,23 @@ function levelSoal(q){const s=String(q.TingkatKesulitan||'').trim().toLowerCase(
 function komInput(){const E=$('packageForm').elements,o={};LEVEL.forEach(l=>o[l]=Number(E['kom'+l].value||0));return o}
 function komTotal(k){return LEVEL.reduce((a,l)=>a+k[l],0)}
 function komAda(){const o={};LEVEL.forEach(l=>o[l]=0);pkgPool().forEach(q=>o[levelSoal(q)]++);return o}
+function ktInput(){const E=$('packageForm').elements,o={};TIPE_K.forEach(t=>o[t]=Number(E['kt'+t].value||0));return o}
+function ktTotal(k){return TIPE_K.reduce((a,t)=>a+k[t],0)}
+function tipeKey(q){const t=String(q.TipeSoal||'PG').trim().toUpperCase();return TIPE_K.includes(t)?t:'PG'}
+function ktAda(){const o={};TIPE_K.forEach(t=>o[t]=0);pkgPool().forEach(q=>o[tipeKey(q)]++);return o}
+function ktKurang(k){const a=ktAda();return TIPE_K.filter(t=>k[t]>a[t]).map(t=>`${TIPE_PENDEK[t]} diminta ${k[t]}, tersedia ${a[t]}`)}
+function komSelisih(K,T){return !!(komTotal(K)&&ktTotal(T)&&komTotal(K)!==ktTotal(T))}
 function komKurang(k){const a=komAda();return LEVEL.filter(l=>k[l]>a[l]).map(l=>`${l} diminta ${k[l]}, tersedia ${a[l]}`)}
 function pkgCount(){
   const P=state.pkg,F=$('packageForm');if(!F)return;
-  const E=F.elements,K=komInput(),total=komTotal(K),ada=komAda();
+  const E=F.elements,K=komInput(),T=ktInput(),total=komTotal(K)||ktTotal(T),ada=komAda(),adaT=ktAda();
   if(total){if(P.manual===null)P.manual=E.jumlah.value;E.jumlah.value=total}
   else if(P.manual!==null){E.jumlah.value=P.manual;P.manual=null}
   E.jumlah.readOnly=!!total;
   LEVEL.forEach(l=>$('komAda'+l).textContent=`(tersedia ${ada[l]})`);
-  const kurang=komKurang(K);
-  $('komInfo').textContent=!total?'':kurang.length?'⚠ Soal tidak cukup: '+kurang.join('; '):`Total ${total} soal per siswa.`+(E.acak.value==='true'?'':' Pilih "Acak soal: Ya" agar soal tiap siswa berbeda.');
+  TIPE_K.forEach(t=>$('ktAda'+t).textContent=`(tersedia ${adaT[t]})`);
+  const kurang=komKurang(K).concat(ktKurang(T));
+  $('komInfo').textContent=!total?'':komSelisih(K,T)?`⚠ Total komposisi tingkat (${komTotal(K)}) dan komposisi tipe (${ktTotal(T)}) harus sama.`:kurang.length?'⚠ Soal tidak cukup: '+kurang.join('; '):`Total ${total} soal per siswa.`+(E.acak.value==='true'?'':' Pilih "Acak soal: Ya" agar soal tiap siswa berbeda.');
   const el=$('pkCount');if(!el)return;
   const n=pkgPool().length,j=Number(E.jumlah.value)||0;
   el.textContent=(P.mode==='pilih'?n+' soal dipilih':n+' soal aktif cocok')+(j>0?` · tiap siswa mendapat ${Math.min(j,n)} soal`:'')+(j>n?` (jumlah soal ${j} melebihi soal yang tersedia)`:'');
@@ -2161,13 +2179,15 @@ async function simpanNaskahPdf(html,nama){
 function soalPaket(p,aktif){
   const baca=(x,def)=>{try{const r=JSON.parse(String(x||''));return r==null?def:r}catch(e){return def}};
   let qs=aktif.filter(q=>q.MataPelajaran===p.MataPelajaran);
-  const pilih=baca(p.SoalJSON,[]),materi=baca(p.FilterMateri,[]),komposisi=baca(p.KomposisiLevel,null);
+  const pilih=baca(p.SoalJSON,[]),materi=baca(p.FilterMateri,[]),komposisi=baca(p.KomposisiLevel,null),komTipe=baca(p.KomposisiTipe,null);
   if(pilih.length)qs=pilih.map(id=>qs.find(q=>q.SoalID===id)).filter(Boolean);
   else if(materi.length){const m=materi.map(x=>String(x).trim().toLowerCase());qs=qs.filter(q=>m.includes(String(q.Materi).trim().toLowerCase()))}
-  if(komposisi){
+  if(komposisi||komTipe){
     const lv=q=>{const l=String(q.TingkatKesulitan||'').trim().toLowerCase();return l==='mudah'?'Mudah':(l==='sulit'||l==='sukar')?'Sulit':'Sedang'};
-    const sisa={...komposisi},total=['Mudah','Sedang','Sulit'].reduce((a,l)=>a+Number(sisa[l]||0),0),ambil=new Set();
-    kelompokBacaan(qs).forEach(q=>{if(Number(sisa[lv(q)])>0){sisa[lv(q)]--;ambil.add(q.SoalID)}});
+    const tp=q=>{const t=String(q.TipeSoal||'PG').trim().toUpperCase();return t==='PGK'||t==='BS'?t:'PG'};
+    const sL={...(komposisi||{})},sT={...(komTipe||{})},sum=o=>Object.keys(o).reduce((x,k)=>x+Number(o[k]||0),0);
+    const total=komposisi?sum(sL):sum(sT),ambil=new Set();
+    kelompokBacaan(qs).forEach(q=>{if(ambil.size>=total)return;if((!komposisi||Number(sL[lv(q)])>0)&&(!komTipe||Number(sT[tp(q)])>0)){if(komposisi)sL[lv(q)]--;if(komTipe)sT[tp(q)]--;ambil.add(q.SoalID)}});
     qs.forEach(q=>{if(ambil.size<total)ambil.add(q.SoalID)});
     return qs.filter(q=>ambil.has(q.SoalID));
   }

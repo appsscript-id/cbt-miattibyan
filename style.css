@@ -1397,3 +1397,17 @@ html.booting #bootSplash{display:grid;position:fixed;inset:0;z-index:10;place-it
 .pv-show-key .bs-btns button[data-k="B"]{background:#e8f7f1;border-color:#15966b;color:#0f7a56}
 .pv-show-key .bs-btns button[data-k="S"]{background:#fdecee;border-color:#d9485f;color:#b5263d}
 .pv-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px}
+
+/* ===== Dialog paket: 3 kolom, lebih ringkas (v1.8.53) ===== */
+.pkg-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 12px;align-content:start}
+.pkg-grid>div{min-width:0}
+.pkg-grid .wide{grid-column:1/-1}
+.pkg-grid .s2{grid-column:span 2}
+.pkg-grid>div>label,.kom-row>div>label{display:block;font-weight:700;font-size:12px;margin:9px 0 4px;color:#45516a}
+.pkg-grid input:not([type=checkbox]),.pkg-grid select,.pkg-grid textarea{padding:8px 10px}
+.pkg-grid textarea{min-height:52px;resize:vertical}
+.pkg-grid .field-note{margin:6px 0 0}
+.kom-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 12px}
+.kom-row>div{min-width:0}
+.kom-row>div>label{font-weight:600}
+@media(max-width:560px){.pkg-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.pkg-grid .s2{grid-column:1/-1}.kom-row{gap:0 8px}.kom-row small{display:block}}
