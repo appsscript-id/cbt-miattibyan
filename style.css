@@ -1503,3 +1503,33 @@ input,textarea,select{scroll-margin:24vh 0}
 @media(max-width:900px){.sf-grid,.sf-grid.r2{grid-template-columns:1fr 1fr}}
 @media(max-width:560px){.sf-grid,.sf-grid.r2{gap:12px}.sf-sep{display:none}.sf select,.sf .dtx>input[type=text]{padding-left:10px;font-size:12px}.sf select{padding-right:26px;background-position:right 8px center}}
 @media(max-width:340px){.sf-grid,.sf-grid.r2{grid-template-columns:1fr}}
+
+/* ===== Dashboard admin: tepi sejajar, teks lebih terbaca, kartu ringkas, kotak nol diredupkan (v1.8.62) ===== */
+/* (2) header ikut lebar & tepi isi halaman (isi dibatasi 1500px dan di tengah) */
+@media(min-width:761px){
+  .main-area>.topbar{padding-left:max(34px,calc((100% - 1500px)/2 + 34px));padding-right:max(34px,calc((100% - 1500px)/2 + 34px))}
+}
+@media(min-width:761px) and (max-width:900px){.main-area>.topbar{padding-left:15px;padding-right:15px}}
+/* (3) teks keterangan minimal 12px */
+.live-card .tiny,.live-card .lc-main p{font-size:12.5px}
+.lc-prog .tiny{font-size:12px;font-weight:600;letter-spacing:.02em}
+.lc-prog b{font-size:14px}
+.lc-badge{font-size:12px}
+.lc-time>.tiny{font-size:12px}
+.lc-cnt span{font-size:12.5px}
+.lc-cnt small{font-size:12px;min-height:15px}
+.dash-hello p{font-size:14px}
+.dh-status{font-size:13px}
+.dh-clock span{font-size:13px}
+.dc-title p,.dc-empty small{font-size:13px}
+/* (4) "Perlu perhatian" saat kosong: strip ringkas, kartu tidak ikut memanjang */
+.dash-2col:not(.sk){align-items:start}
+.dc-attn .dc-empty{display:grid;grid-template-columns:44px minmax(0,1fr);grid-template-areas:"i b" "i s";column-gap:14px;row-gap:2px;align-items:center;text-align:left;justify-content:stretch;flex:none;min-height:0;padding:16px 18px}
+.dc-attn .dc-empty i{grid-area:i;width:44px;height:44px;margin:0}
+.dc-attn .dc-empty i svg{width:22px;height:22px}
+.dc-attn .dc-empty b{grid-area:b;align-self:end}
+.dc-attn .dc-empty small{grid-area:s;align-self:start;max-width:none}
+.dc-attn .dc-head{margin-bottom:14px}
+/* (5) hitungan 0 untuk Idle/Offline tidak lagi menyala merah/kuning */
+.lc-cnt.zero.c-idle,.lc-cnt.zero.c-off{background:#f3f5f9;color:#8c96aa}
+.lc-cnt.zero.c-idle b,.lc-cnt.zero.c-off b{font-weight:700}

@@ -492,7 +492,7 @@ function liveCardHtml(d,x,off,noRoster){
   const sel=R?R.c.selesai:null,pctLive=live.reduce((a,l)=>a+(l.total?l.terjawab/l.total*100:0),0);
   const avg=P?Math.min(100,Math.round(((sel||0)*100+pctLive)/P)):0;
   const hasOff=!!d.hbOn||live.some(l=>liveTs(l)),pc=n=>P?Math.round(n/P*100)+'%':'0%';
-  const tile=(cls,n,lab,sub,tip)=>`<div class="lc-cnt ${cls}" title="${esc(tip||'')}"><b>${n}</b><span>${lab}</span><small>${sub}</small></div>`;
+  const tile=(cls,n,lab,sub,tip)=>`<div class="lc-cnt ${cls}${n===0?' zero':''}" title="${esc(tip||'')}"><b>${n}</b><span>${lab}</span><small>${sub}</small></div>`;
   const endMs=new Date(x.selesai).getTime()-off,id=j?esc(j.JadwalID):'';
   return `<div class="panel live-card"><div class="lc-main"><span class="lc-badge"><i></i>UJIAN SEDANG BERLANGSUNG</span><h3>${esc(x.nama)}</h3>
     <p class="muted tiny">👥 ${P} peserta · ⏱ ${esc(paket.DurasiMenit||'-')} menit${paket.MataPelajaran?' · '+esc(paket.MataPelajaran):''}</p>
