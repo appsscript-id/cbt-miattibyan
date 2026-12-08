@@ -246,9 +246,9 @@ function applyBranding(){
   document.querySelectorAll('[data-brand-logo]').forEach(el=>{el.innerHTML=S.logo?`<img src="${esc(driveUrl(S.logo))}" alt="Logo">`:'CBT';el.classList.toggle('has-logo',!!S.logo)});
   document.querySelectorAll('[data-school-name]').forEach(el=>el.textContent=nama||(el.closest('.sidebar')?'Panel Sekolah':''));
   document.querySelectorAll('[data-school-name-eyebrow]').forEach(el=>el.textContent=nama?nama.toUpperCase():'COMPUTER BASED TEST');
-  document.querySelectorAll('[data-school-name-exam]').forEach(el=>el.textContent=nama||'CBT TKA SD');
+  document.querySelectorAll('[data-school-name-exam]').forEach(el=>el.textContent=nama||'CBT SMART SD');
   document.querySelectorAll('[data-school-meta]').forEach(el=>el.textContent=[S.tahunAjaran?'Tahun ajaran '+S.tahunAjaran:'',S.npsn?'NPSN '+S.npsn:''].filter(Boolean).join(' · '));
-  document.title=nama?'CBT TKA SD · '+nama:'CBT TKA SD';
+  document.title=nama?'CBT SMART SD · '+nama:'CBT SMART SD';
 }
 async function loadBranding(){
   try{const c=JSON.parse(localStorage.getItem('cbt_sekolah')||'null');if(c){state.sekolah=c;applyBranding()}}catch(e){}
@@ -1806,7 +1806,7 @@ function lembarHtml(d,admin,extra,cetak){
   const logo=S.logo?`<img src="${esc(driveUrl(S.logo))}" alt="">`:`<span class="lj-logo">CBT</span>`;
   const bar=cetak?'':`<div class="lj-bar"><button type="button" class="btn light small-btn" data-mact="printLembar">🖨 Cetak</button> <button type="button" class="btn primary small-btn" data-mact="pdfLembar">⬇ Unduh PDF</button></div>`;
   return `<div class="lj">${bar}
-    <header class="lj-kop">${logo}<div class="lj-kop-t"><b>${esc(nama||'CBT TKA SD')}</b>${sub?`<span>${esc(sub)}</span>`:''}</div><div class="lj-doc"><small>DOKUMEN</small><strong>Lembar Hasil Ujian</strong></div></header>
+    <header class="lj-kop">${logo}<div class="lj-kop-t"><b>${esc(nama||'CBT SMART SD')}</b>${sub?`<span>${esc(sub)}</span>`:''}</div><div class="lj-doc"><small>DOKUMEN</small><strong>Lembar Hasil Ujian</strong></div></header>
     <div class="lj-top"><div class="lj-id">${idr.map(r=>`<div><span>${r[0]}</span><b>${esc(r[1])}</b></div>`).join('')}</div>
       <div class="lj-score ${band}"><small>NILAI AKHIR</small><div class="n">${esc(String(d.nilai??'-'))}</div><small>dari 100</small>
         <div class="lj-st3"><div><b class="g">${esc(d.benar??0)}</b><small>Benar</small></div><div><b class="r">${esc(d.salah??0)}</b><small>Salah</small></div><div><b>${esc(d.kosong??0)}</b><small>Kosong</small></div></div>
@@ -1946,7 +1946,7 @@ function fitPaper(){const w=document.querySelector('.paper-wrap'),p=w&&w.firstEl
 window.addEventListener('resize',debounce(fitPaper,150));
 function cardHtml(x,a5){
   const S=state.sekolah,url=loginUrl(),qr=qrHtml(url);
-  const head=`<div class="k-head">${S.logo?`<img class="k-logo" src="${esc(driveUrl(S.logo))}" alt="">`:'<div class="k-logo k-mark">CBT</div>'}<div><div class="k-title">KARTU PESERTA CBT TKA SD</div><div class="k-school">${esc(S.namaSekolah||'Nama Sekolah')}</div>${S.tahunAjaran?`<div class="k-year">Tahun Ajaran ${esc(S.tahunAjaran)}</div>`:''}</div></div>`;
+  const head=`<div class="k-head">${S.logo?`<img class="k-logo" src="${esc(driveUrl(S.logo))}" alt="">`:'<div class="k-logo k-mark">CBT</div>'}<div><div class="k-title">KARTU PESERTA CBT SMART SD</div><div class="k-school">${esc(S.namaSekolah||'Nama Sekolah')}</div>${S.tahunAjaran?`<div class="k-year">Tahun Ajaran ${esc(S.tahunAjaran)}</div>`:''}</div></div>`;
   const tab=`<table class="k-tab"><tr><td>Nama</td><td><b>${esc(x.nama)}</b></td></tr><tr><td>NISN</td><td>${esc(x.nisn||'-')}</td></tr><tr><td>Kelas</td><td>${esc(x.kelas||'-')}</td></tr><tr><td>Username</td><td class="k-mono">${esc(x.username)}</td></tr><tr><td>Password</td><td class="k-mono">${x.password?esc(x.password):'<span class="k-blank"></span>'}</td></tr></table>`;
   if(a5)return `<div class="kartu k-a5">${head}${tab}
     <div class="k-qrbig"><div class="k-qrimg">${qr}</div><div class="k-qrcap">Scan QR code ini untuk membuka aplikasi</div></div>
@@ -1997,7 +1997,7 @@ function kxHead(g,x,y,w,L,f,logo){
   const S=state.sekolah;
   if(logo){const r=Math.min(L/logo.width,L/logo.height),lw=logo.width*r,lh=logo.height*r;g.drawImage(logo,x+(L-lw)/2,y+(L-lh)/2,lw,lh)}
   else{g.fillStyle='#2457d6';kxRR(g,x,y,L,L,L*.22);g.fill();kxText(g,'CBT',x+L/2,y+L/2+f[0]*.36,{size:f[0]*1.05,weight:900,color:'#fff',align:'center'})}
-  const lines=[['KARTU PESERTA CBT TKA SD',f[0],900],[S.namaSekolah||'Nama Sekolah',f[1],700]];
+  const lines=[['KARTU PESERTA CBT SMART SD',f[0],900],[S.namaSekolah||'Nama Sekolah',f[1],700]];
   if(S.tahunAjaran)lines.push(['Tahun Ajaran '+S.tahunAjaran,f[2],800]);
   const lh=lines.map(l=>l[1]*1.3),th=lh.reduce((a,b)=>a+b,0),H=Math.max(L,th),cx=x+w/2,mw=w-2*(L+1.5);
   let yy=y+(H-th)/2;lines.forEach((l,i)=>{yy+=lh[i];kxText(g,l[0],cx,yy-l[1]*.3,{size:l[1],weight:l[2],align:'center',maxW:mw,color:i===2?'#222':KX.ink})});

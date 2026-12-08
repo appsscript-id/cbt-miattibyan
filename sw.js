@@ -1,13 +1,13 @@
-/* Service worker CBT TKA SD
+/* Service worker CBT SMART SD
    - Halaman & aset aplikasi: "network first" (selalu ambil versi terbaru; cadangan dari cache bila offline)
      Permintaan ke server memakai cache:'no-cache' agar cache HTTP browser/hosting tidak menyajikan file lama.
    - Pustaka CDN & font: dari cache dulu, diperbarui di belakang layar
    - Panggilan API (Apps Script / script.google.com) TIDAK PERNAH disimpan atau dicegat.
    Naikkan VERSI setiap kali file aplikasi diganti. */
-const VERSI = 'cbt-v1.8.56';
+const VERSI = 'cbt-v1.8.57';
 const SHELL = VERSI + '-shell';
 const CDN = VERSI + '-cdn';
-const ASET = ['./', 'index.html', 'style.css?v=1.8.56', 'app.js?v=1.8.56', 'pdf-hasil.js?v=1.8.56', 'pwa.js', 'manifest.webmanifest',
+const ASET = ['./', 'index.html', 'style.css?v=1.8.57', 'app.js?v=1.8.57', 'pdf-hasil.js?v=1.8.57', 'pwa.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-maskable-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-64.png', 'img/anak-sd.png'];
 const HOST_CDN = ['cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 

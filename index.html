@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>CBT TKA SD</title>
+  <title>CBT SMART SD</title>
   <meta name="theme-color" content="#2457d6">
   <meta name="description" content="Platform latihan dan simulasi Tes Kemampuan Akademik Sekolah Dasar.">
   <link rel="manifest" href="manifest.webmanifest">
@@ -11,7 +11,7 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="CBT TKA SD">
+  <meta name="apple-mobile-web-app-title" content="CBT SMART SD">
   <style>html{background:#f4f6fb}html[data-theme="violet"]{background:#f7f5fd}</style>
   <script>try{var s=JSON.parse(localStorage.getItem("cbt_sess")||"null");if(s&&s.token&&s.profile&&Date.now()-(s.at||0)<=((s.profile.role==="SISWA"?3:6)*3600000-60000))document.documentElement.classList.add("booting")}catch(e){}</script>
   <script>try{var t=localStorage.getItem("cbt_tema");if(t&&t!=="biru")document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'">
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"></noscript>
-  <link rel="stylesheet" href="style.css?v=1.8.56">
+  <link rel="stylesheet" href="style.css?v=1.8.57">
 </head>
 <body>
   <div id="bootSplash" aria-hidden="true"><span></span></div>
@@ -33,7 +33,7 @@
           <div class="lb-school"><span class="eyebrow" data-school-name-eyebrow>COMPUTER BASED TEST</span><span class="tiny" data-school-meta></span></div>
         </div>
         <div class="lb-main">
-          <h1>CBT TKA SD</h1>
+          <h1>CBT SMART SD</h1>
           <p class="lb-desc">Platform latihan dan simulasi Tes Kemampuan Akademik Sekolah Dasar.</p>
           <div class="lb-stage">
             <div class="lb-demo" aria-hidden="true">
@@ -90,7 +90,7 @@
 
     <section id="adminView" class="hidden">
       <aside class="sidebar">
-        <div class="side-brand"><div class="brand-mark small" data-brand-logo>CBT</div><div><b>CBT TKA SD</b><small data-school-name>Panel Sekolah</small></div></div>
+        <div class="side-brand"><div class="brand-mark small" data-brand-logo>CBT</div><div><b>CBT SMART SD</b><small data-school-name>Panel Sekolah</small></div></div>
         <div class="side-user"><div class="avatar" id="adminAvatar">A</div><div><b id="adminName">Administrator</b><small id="adminRoleLabel">Administrator</small></div></div>
         <nav id="adminNav">
           <button class="nav-item active" data-page="dashboard" title="Dashboard"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Dashboard</span></button>
@@ -143,13 +143,13 @@
     </section>
 
     <section id="studentView" class="hidden">
-      <header class="student-top"><div class="side-brand"><div class="brand-mark small" data-brand-logo>CBT</div><div><b>CBT TKA SD</b><small data-school-name></small></div></div><div class="student-user"><span class="su-avatar" id="studentAvatar" aria-hidden="true"></span><span id="studentName"></span><button id="studentPw" class="btn light small-btn">Ganti password</button><button id="studentLogout" class="btn light small-btn">Keluar</button></div></header>
+      <header class="student-top"><div class="side-brand"><div class="brand-mark small" data-brand-logo>CBT</div><div><b>CBT SMART SD</b><small data-school-name></small></div></div><div class="student-user"><span class="su-avatar" id="studentAvatar" aria-hidden="true"></span><span id="studentName"></span><button id="studentPw" class="btn light small-btn">Ganti password</button><button id="studentLogout" class="btn light small-btn">Keluar</button></div></header>
       <div id="studentContent" class="student-content"></div>
     </section>
 
     <section id="examView" class="hidden">
       <header class="exam-header">
-        <div class="eh-brand"><b data-school-name-exam>CBT TKA SD</b><small id="examSubject">Ujian berlangsung</small></div>
+        <div class="eh-brand"><b data-school-name-exam>CBT SMART SD</b><small id="examSubject">Ujian berlangsung</small></div>
         <div class="exam-mid" aria-live="polite"><div class="em-text"><b id="emAns">0</b> dari <span id="emTot">0</span> soal terjawab</div><div class="em-bar"><span id="emBar"></span></div></div>
         <div class="exam-right">
           <div class="fs-ctl" role="group" aria-label="Ukuran teks"><button type="button" id="fsDown" title="Perkecil teks" aria-label="Perkecil teks">A&minus;</button><button type="button" id="fsUp" title="Perbesar teks" aria-label="Perbesar teks">A+</button></div>
@@ -199,8 +199,8 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
-  <script src="app.js?v=1.8.56"></script>
-  <script src="pdf-hasil.js?v=1.8.56"></script>
+  <script src="app.js?v=1.8.57"></script>
+  <script src="pdf-hasil.js?v=1.8.57"></script>
   <script src="pwa.js"></script>
   <script>
   /* Tampilan login: tombol peran & tampilkan password (nilai tetap dibaca app.js dari #loginRole) */
