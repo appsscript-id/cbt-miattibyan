@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <title>CBT SMART SD</title>
   <meta name="theme-color" content="#2457d6">
   <meta name="description" content="Platform latihan dan simulasi Tes Kemampuan Akademik Sekolah Dasar.">
@@ -20,7 +20,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" media="print" onload="this.media='all'">
   <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"></noscript>
-  <link rel="stylesheet" href="style.css?v=1.8.59">
+  <link rel="stylesheet" href="style.css?v=1.8.60">
 </head>
 <body>
   <div id="bootSplash" aria-hidden="true"><span></span></div>
@@ -199,8 +199,8 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.9/contrib/auto-render.min.js" defer></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
-  <script src="app.js?v=1.8.59"></script>
-  <script src="pdf-hasil.js?v=1.8.59"></script>
+  <script src="app.js?v=1.8.60"></script>
+  <script src="pdf-hasil.js?v=1.8.60"></script>
   <script src="pwa.js"></script>
   <script>
   /* Tampilan login: tombol peran & tampilkan password (nilai tetap dibaca app.js dari #loginRole) */
@@ -211,6 +211,21 @@
     btns.forEach(function(b){b.addEventListener('click',function(){setRole(b.dataset.role);document.getElementById('username').focus()})});
     sel.addEventListener('change',function(){setRole(sel.value)});
     tg.addEventListener('click',function(){var show=pw.type==='password';pw.type=show?'text':'password';tg.setAttribute('aria-pressed',show);tg.setAttribute('aria-label',show?'Sembunyikan password':'Tampilkan password');tg.title=tg.getAttribute('aria-label')});
+  })();
+  </script>
+  <script>
+  /* HP: saat mengetik, kolom isian otomatis digeser ke area yang terlihat (tidak tertutup keyboard) */
+  (function(){
+    if(!window.matchMedia||!matchMedia('(pointer:coarse)').matches) return;
+    var SEL='input:not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]):not([type=file]):not([type=range]):not([type=color]),textarea,select';
+    var vv=window.visualViewport,tm=0,R=document.documentElement;
+    function aktif(){var e=document.activeElement;return e&&e.matches&&e.matches(SEL)?e:null}
+    function geser(){var e=aktif();if(!e)return;try{e.scrollIntoView({block:'center',inline:'nearest',behavior:'smooth'})}catch(_){e.scrollIntoView(false)}}
+    function tunda(ms){clearTimeout(tm);tm=setTimeout(geser,ms)}
+    function kb(){var h=vv?Math.max(0,Math.round(innerHeight-vv.height-vv.offsetTop)):0;R.style.setProperty('--kb',h+'px');R.classList.toggle('kb-open',h>80)}
+    document.addEventListener('focusin',function(ev){if(ev.target.matches&&ev.target.matches(SEL))tunda(350)});
+    document.addEventListener('focusout',function(){setTimeout(function(){if(!aktif())kb()},200)});
+    if(vv){vv.addEventListener('resize',function(){kb();if(aktif())tunda(120)});vv.addEventListener('scroll',kb)}
   })();
   </script>
 </body>

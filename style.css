@@ -1471,3 +1471,7 @@ html.booting #bootSplash{display:grid;position:fixed;inset:0;z-index:10;place-it
   #loginView .install-btn{height:calc(var(--u)*52);font-size:calc(var(--u)*16);margin-top:calc(var(--u)*14)}
   #loginView .install-hint{font-size:calc(var(--u)*14);margin:calc(var(--u)*10) 0 0}
 }
+
+/* ===== HP: beri ruang gulir saat keyboard terbuka agar kolom isian bisa digeser ke atas keyboard (v1.8.60) ===== */
+html.kb-open body{padding-bottom:var(--kb,0px)}
+input,textarea,select{scroll-margin:24vh 0}
