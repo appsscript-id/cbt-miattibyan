@@ -2078,6 +2078,28 @@ async function saveCards(list,withPw,a5,fmt,name){
 function downloadKartuXlsx(){const h=state.kartu&&state.kartu.hasil;if(!h)return;downloadTable('akun_siswa_'+String(h.kelas).replace(/[^\w-]+/g,'_'),[['Nama','NISN','Kelas','Username','Password'],...h.siswa.map(x=>[x.nama,x.nisn,x.kelas,x.username,x.password])])}
 
 /* ---------- Cetak naskah soal untuk ujian kertas (dari menu Bank Soal) ---------- */
+/* Memilih soal untuk dicetak: jumlah, acak, komposisi tingkat/tipe (semua opsional). Hasil: {list} atau {err} */
+function acakArr(x){x=x.slice();for(let i=x.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[x[i],x[j]]=[x[j],x[i]]}return x}
+function pilihCetak(list,o){
+  const sum=x=>x?Object.keys(x).reduce((a,k)=>a+x[k],0):0,tL=sum(o.K),tT=sum(o.T);
+  if(tL&&tT&&tL!==tT)return {err:'Total komposisi tingkat ('+tL+') dan komposisi tipe ('+tT+') harus sama.'};
+  const aL={},aT={};LEVEL.forEach(l=>aL[l]=0);TIPE_K.forEach(t=>aT[t]=0);
+  list.forEach(q=>{aL[levelSoal(q)]++;aT[tipeKey(q)]++});
+  const kurang=[];
+  if(o.K)LEVEL.forEach(l=>{if(o.K[l]>aL[l])kurang.push(`${l} diminta ${o.K[l]}, tersedia ${aL[l]}`)});
+  if(o.T)TIPE_K.forEach(t=>{if(o.T[t]>aT[t])kurang.push(`${TIPE_PENDEK[t]} diminta ${o.T[t]}, tersedia ${aT[t]}`)});
+  if(kurang.length)return {err:'Soal tidak cukup: '+kurang.join('; ')};
+  const total=tL||tT||(o.jumlah>0?Math.min(o.jumlah,list.length):list.length);
+  const sumber=o.acakPilih?acakArr(list):kelompokBacaan(list),sL={...(o.K||{})},sT={...(o.T||{})},ambil=new Set();
+  sumber.forEach(q=>{if(ambil.size>=total)return;const l=levelSoal(q),t=tipeKey(q);
+    if((!o.K||sL[l]>0)&&(!o.T||sT[t]>0)){if(o.K)sL[l]--;if(o.T)sT[t]--;ambil.add(q.SoalID)}});
+  sumber.forEach(q=>{if(ambil.size>=total||ambil.has(q.SoalID))return;const l=levelSoal(q),t=tipeKey(q);
+    if((o.K&&sL[l]>0)||(o.T&&sT[t]>0)){if(o.K&&sL[l]>0)sL[l]--;if(o.T&&sT[t]>0)sT[t]--;ambil.add(q.SoalID)}});
+  sumber.forEach(q=>{if(ambil.size<total)ambil.add(q.SoalID)});
+  let hasil=list.filter(q=>ambil.has(q.SoalID));
+  if(o.acakNomor)hasil=acakArr(hasil);
+  return {list:kelompokBacaan(hasil)};
+}
 async function cetakSoal(){
   try{
     const d=await ensureAdminKeys(['soal','opsi','stimulus','paket']);
@@ -2089,25 +2111,50 @@ async function cetakSoal(){
     const sumber=(dicentang.length?opt('CENTANG','Soal yang dicentang ('+dicentang.length+' soal)',true):'')
       +(paket.length?`<optgroup label="Sesuai paket ujian">${paket.map(p=>opt('P:'+p.PaketID,p.NamaPaket)).join('')}</optgroup>`:'')
       +(mapel.length?`<optgroup label="Semua soal aktif per mata pelajaran">${mapel.map(m=>opt('M:'+m,m)).join('')}</optgroup>`:'');
-    openModal('Cetak soal untuk ujian kertas',`<form id="cetakForm" class="form-grid">
+    const komBox=(judul,pre,keys,lab,ada)=>`<div class="wide"><label>${judul}</label><div class="kom-row">${keys.map(k=>`<div><label>${lab(k)} <small class="muted" id="${ada}${k}"></small></label><input name="${pre}${k}" type="number" min="0" step="1" value="0"></div>`).join('')}</div></div>`;
+    openModal('Cetak soal untuk ujian kertas',`<form id="cetakForm" class="pkg-grid">
       <div class="wide"><label>Ambil soal dari</label><select name="sumber">${sumber}</select></div>
-      <div class="wide"><label>Judul kecil (opsional)</label><input name="judul" placeholder="Contoh: Latihan Mapel Bahasa Jawa"></div>
+      <div class="s2"><label>Judul kecil (opsional)</label><input name="judul" placeholder="Contoh: Latihan Mapel Bahasa Jawa"></div>
       <div><label>Kelas (boleh dikosongkan)</label><input name="kelas" placeholder="Contoh: 6"></div>
       <div><label>Hari / Tanggal (boleh dikosongkan)</label><input name="tanggal" type="date"></div>
       <div><label>Lama pengerjaan, menit</label><input name="durasi" type="number" min="1" max="600"></div>
+      <div><label>Jumlah soal <small class="muted" id="cAda"></small></label><input name="jumlah" type="number" min="0" step="1" placeholder="Kosong = semua"></div>
+      <div><label>Cara memilih soal</label><select name="pilih"><option value="acak">Acak</option><option value="urut">Urut dari awal</option></select></div>
+      <div><label>Urutan nomor soal</label><select name="nomor"><option value="urut">Sesuai urutan</option><option value="acak">Diacak</option></select></div>
+      <div><label>Kunci jawaban</label><select name="kunci"><option value="tidak">Tidak dicetak</option><option value="ya">Halaman terpisah di akhir</option></select></div>
+      ${komBox('Komposisi tingkat kesulitan (opsional)','cm',LEVEL,l=>l,'cmAda')}
+      ${komBox('Komposisi tipe soal (opsional)','ct',TIPE_K,t=>TIPE_PENDEK[t],'ctAda')}
+      <div class="wide"><p class="tiny muted field-note">Contoh: bank soal ada 60, isi Jumlah soal 30 untuk mencetak 30 soal saja. Komposisi (bila diisi) menentukan jumlah soal otomatis; jika tingkat dan tipe sama-sama diisi, totalnya harus sama. Soal dari teks bacaan yang sama tetap dikelompokkan.</p></div>
       <div class="form-actions wide"><button class="btn primary">🖨 Cetak</button><button type="button" class="btn light" id="cetakPdf">⬇ Simpan PDF</button></div>
       <p class="tiny muted wide" style="margin:0">Simpan PDF langsung membuat file PDF (ukuran A4) tanpa membuka jendela cetak.</p></form>`);
     const F=$('cetakForm'),E=F.elements;
     const paketDipilih=()=>E.sumber.value.startsWith('P:')?paket.find(p=>p.PaketID===E.sumber.value.slice(2)):null;
-    const isi=()=>{const p=paketDipilih();E.judul.value=p?p.NamaPaket:'';E.durasi.value=p?p.DurasiMenit||'':''};
+    const daftar=()=>{const p=paketDipilih(),v=E.sumber.value;return v==='CENTANG'?dicentang:p?soalPaket(p,aktif):aktif.filter(q=>q.MataPelajaran===v.slice(2))};
+    const baca=(pre,keys)=>{const o={};let tot=0;keys.forEach(k=>{const n=Number(E[pre+k].value||0);o[k]=n;tot+=n});return {o,tot,ok:keys.every(k=>Number.isInteger(o[k])&&o[k]>=0)}};
+    const hitung=()=>{
+      const l=daftar(),aL={},aT={};LEVEL.forEach(x=>aL[x]=0);TIPE_K.forEach(x=>aT[x]=0);
+      l.forEach(q=>{aL[levelSoal(q)]++;aT[tipeKey(q)]++});
+      $('cAda').textContent='(tersedia '+l.length+')';
+      LEVEL.forEach(x=>$('cmAda'+x).textContent=`(tersedia ${aL[x]})`);
+      TIPE_K.forEach(x=>$('ctAda'+x).textContent=`(tersedia ${aT[x]})`);
+      const tot=baca('cm',LEVEL).tot||baca('ct',TIPE_K).tot;
+      if(tot)E.jumlah.value=tot;
+      E.jumlah.readOnly=!!tot;
+    };
+    const isi=()=>{const p=paketDipilih();E.judul.value=p?p.NamaPaket:'';E.durasi.value=p?p.DurasiMenit||'':'';hitung()};
     E.sumber.onchange=isi;isi();
+    LEVEL.forEach(x=>E['cm'+x].oninput=hitung);TIPE_K.forEach(x=>E['ct'+x].oninput=hitung);
     const siapkan=()=>{
-      const p=paketDipilih(),v=E.sumber.value;
-      const list=v==='CENTANG'?dicentang:p?soalPaket(p,aktif):aktif.filter(q=>q.MataPelajaran===v.slice(2));
+      const list=daftar();
       if(!list.length){toast('Tidak ada soal aktif untuk pilihan ini.');return null}
-      const info={judul:E.judul.value.trim(),kelas:E.kelas.value.trim(),tanggal:E.tanggal.value,durasi:E.durasi.value.trim()};
-      const mp=[...new Set(list.map(q=>q.MataPelajaran))].join(', ');
-      return {html:naskahHtml(kelompokBacaan(list),d,mp,info),nama:['Soal',mp,info.judul,info.kelas].filter(Boolean).join(' ')};
+      const kl=baca('cm',LEVEL),kt=baca('ct',TIPE_K),jm=Number(E.jumlah.value||0);
+      if(!kl.ok||!kt.ok){toast('Komposisi harus bilangan bulat 0 atau lebih.');return null}
+      if(!Number.isInteger(jm)||jm<0){toast('Jumlah soal harus bilangan bulat 0 atau lebih.');return null}
+      const pc=pilihCetak(list,{jumlah:jm,acakPilih:E.pilih.value==='acak',acakNomor:E.nomor.value==='acak',K:kl.tot?kl.o:null,T:kt.tot?kt.o:null});
+      if(pc.err){toast(pc.err);return null}
+      const info={judul:E.judul.value.trim(),kelas:E.kelas.value.trim(),tanggal:E.tanggal.value,durasi:E.durasi.value.trim(),kunci:E.kunci.value==='ya'};
+      const mp=[...new Set(pc.list.map(q=>q.MataPelajaran))].join(', ');
+      return {html:naskahHtml(pc.list,d,mp,info),nama:['Soal',mp,info.judul,info.kelas].filter(Boolean).join(' ')};
     };
     F.onsubmit=e=>{
       e.preventDefault();
@@ -2231,7 +2278,16 @@ function naskahHtml(list,d,mapel,info){
     <div class="ls-kop">${S.namaSekolah?`<b>${esc(S.namaSekolah.toUpperCase())}</b>`:''}${S.tahunAjaran?`<div>Tahun Ajaran ${esc(S.tahunAjaran)}</div>`:''}</div>
     <div class="ls-judul"><b>LEMBAR SOAL</b><div>${esc(mapel.toUpperCase())}</div>${info.judul?`<div>${esc(info.judul)}</div>`:''}</div>
     <div class="ls-id">${isian('Nama','')}${isian('Kelas',info.kelas)}${isian('Mata Pelajaran',mapel)}${isian('Hari / Tanggal',tgl)}${isian('Lama Pengerjaan',info.durasi?info.durasi+' menit':'')}</div>
-    ${butir}</div>`;
+    ${butir}${info.kunci?kunciHtml(list,d,mapel,info):''}</div>`;
+}
+/* Halaman kunci jawaban (huruf mengikuti urutan pilihan yang tercetak: a, b, c, ...) */
+function kunciHtml(list,d,mapel,info){
+  const item=(q,i)=>{
+    const tipe=q.TipeSoal||'PG',ops=(d.opsi||[]).filter(o=>o.SoalID===q.SoalID).sort((a,b)=>String(a.KodeOpsi).localeCompare(String(b.KodeOpsi)));
+    const j=tipe==='BS'?ops.map(o=>o.IsKunci==='YA'?'B':'S').join(', '):ops.map((o,k)=>o.IsKunci==='YA'?String.fromCharCode(97+k):'').filter(Boolean).join(', ');
+    return `<div><b>${i+1}.</b> ${esc(j||'-')}</div>`;
+  };
+  return `<div class="ba-break"></div><div class="ls-kunci"><div class="ls-judul"><b>KUNCI JAWABAN</b><div>${esc(mapel.toUpperCase())}</div>${info.judul?`<div>${esc(info.judul)}</div>`:''}</div><div class="ls-kgrid">${list.map(item).join('')}</div></div>`;
 }
 
 /* ---------- Pengaturan ---------- */
