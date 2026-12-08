@@ -1421,5 +1421,11 @@ html.booting #bootSplash{display:grid;position:fixed;inset:0;z-index:10;place-it
 #loginView .lb-stage{display:flex;align-items:flex-end;gap:clamp(14px,2vw,34px);margin-top:6px}
 #loginView .lb-stage .lb-demo{margin-top:0;flex:1 1 340px;min-width:0}
 #loginView .lb-kids{flex:0 0 auto;width:auto;height:clamp(190px,16vw,300px);margin-bottom:-4px;filter:drop-shadow(0 12px 18px rgba(2,8,30,.28));user-select:none;-webkit-user-drag:none;pointer-events:none}
-@media(max-width:960px){#loginView .lb-stage{display:none}}
+@media(max-width:960px){
+  #loginView .lb-stage{display:block;position:absolute;top:-6px;right:0;margin:0;z-index:1}
+  #loginView .lb-main{position:relative}
+  #loginView .login-brand h1,#loginView .login-brand .lb-desc{padding-right:calc(clamp(92px,22vw,150px)*.82 + 12px)}
+  #loginView .lb-stage .lb-demo{display:none}
+  #loginView .lb-kids{height:clamp(92px,22vw,150px);margin:0}
+}
 @media(min-width:1800px){#loginView .lb-stage .lb-demo{flex-basis:clamp(360px,27vw,500px)}#loginView .lb-kids{height:clamp(300px,18vw,420px)}}
