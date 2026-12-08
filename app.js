@@ -483,23 +483,50 @@ function rosterOf(j,rows,live){
   }).sort((a,b)=>a.kelas.localeCompare(b.kelas)||String(a.s.NamaSiswa).localeCompare(String(b.s.NamaSiswa)));
   return{list,c};
 }
-function liveCardHtml(d,x,off,noRoster){
+/* Angka satu ujian berlangsung (dipakai kartu penuh dan baris ringkas).
+   Belum masuk + Aktif + Idle + Offline + Selesai = jumlah peserta. */
+function liveCalc(d,x,off,noRoster){
   const j=findJadwal(x),ad=state.adminData||{},P=activeStudents().length;
   const paket=j?((ad.paket||[]).find(p=>p.PaketID===j.PaketID)||{}):{};
   const live=(d.live||[]).filter(l=>l.jadwal===x.nama),cnt={aktif:0,idle:0,offline:0};
   live.forEach(l=>cnt[liveState(l,off)]++);
   const cache=j&&(state.jrCache||{})[j.JadwalID],R=(cache&&!noRoster)?rosterOf(j,cache.rows,d.live):null;
-  const sel=R?R.c.selesai:null,pctLive=live.reduce((a,l)=>a+(l.total?l.terjawab/l.total*100:0),0);
+  const sel=R?R.c.selesai:null,belum=R?R.c.belum:null,pctLive=live.reduce((a,l)=>a+(l.total?l.terjawab/l.total*100:0),0);
   const avg=P?Math.min(100,Math.round(((sel||0)*100+pctLive)/P)):0;
   const hasOff=!!d.hbOn||live.some(l=>liveTs(l)),pc=n=>P?Math.round(n/P*100)+'%':'0%';
+  const wait=(noRoster||(j&&(state.jrErr||{})[j.JadwalID]))?'\u2013':'\u2026';
+  return{j,P,paket,cnt,sel,belum,avg,hasOff,pc,wait,endMs:new Date(x.selesai).getTime()-off,id:j?esc(j.JadwalID):''};
+}
+/* [kelas warna, angka, label, keterangan persen, tooltip] */
+function liveTiles(c){
+  return[
+    ['c-wait',c.belum===null?c.wait:c.belum,'Belum masuk',c.belum===null?'':c.pc(c.belum),'Belum membuka ujian'],
+    ['c-ok',c.cnt.aktif,'Aktif',c.pc(c.cnt.aktif),'Sedang mengerjakan dan aktif'],
+    ['c-idle',c.cnt.idle,'Idle',c.pc(c.cnt.idle),'Tersambung, tetapi belum ada jawaban baru lebih dari 3 menit'],
+    ['c-off',c.hasOff?c.cnt.offline:'\u2013','Offline',c.hasOff?c.pc(c.cnt.offline):'',c.hasOff?'Tidak ada sinyal dari perangkat siswa lebih dari 2 menit':'Perlu pembaruan Apps Script (heartbeat)'],
+    ['c-done',c.sel===null?c.wait:c.sel,'Selesai',c.sel===null?'':c.pc(c.sel),'Sudah mengumpulkan ujian']
+  ];
+}
+function liveCardHtml(d,x,off,noRoster){
+  const c=liveCalc(d,x,off,noRoster),{j,P,paket,avg,endMs,id}=c;
   const tile=(cls,n,lab,sub,tip)=>`<div class="lc-cnt ${cls}${n===0?' zero':''}" title="${esc(tip||'')}"><b>${n}</b><span>${lab}</span><small>${sub}</small></div>`;
-  const endMs=new Date(x.selesai).getTime()-off,id=j?esc(j.JadwalID):'';
   return `<div class="panel live-card"><div class="lc-main"><span class="lc-badge"><i></i>UJIAN SEDANG BERLANGSUNG</span><h3>${esc(x.nama)}</h3>
     <p class="muted tiny">👥 ${P} peserta · ⏱ ${esc(paket.DurasiMenit||'-')} menit${paket.MataPelajaran?' · '+esc(paket.MataPelajaran):''}</p>
     <div class="lc-prog"><span class="tiny muted">PROGRES RATA-RATA PESERTA</span><div class="lc-bar"><span style="width:${avg}%"></span></div><b>${avg}%</b></div>
     <div class="lc-actions"><button type="button" class="btn primary small-btn" onclick="monitorNow()">● Monitor sekarang</button>${j?`<button type="button" class="btn light small-btn" onclick="detailUjian('${id}')">Lihat detail ujian →</button><button type="button" class="btn light small-btn" onclick="beritaAcara('${id}')">🖨 Berita acara</button>`:''}</div></div>
     <div class="lc-side"><div class="lc-time"><span class="tiny muted">WAKTU TERSISA</span><b data-until-hms="${endMs}">${hms(endMs-Date.now())}</b></div>
-    <div class="lc-cnts">${tile('c-ok',cnt.aktif,'Aktif',pc(cnt.aktif),'Sedang mengerjakan dan aktif')}${tile('c-idle',cnt.idle,'Idle',pc(cnt.idle),'Tersambung, tetapi belum ada jawaban baru lebih dari 3 menit')}${tile('c-off',hasOff?cnt.offline:'–','Offline',hasOff?pc(cnt.offline):'',hasOff?'Tidak ada sinyal dari perangkat siswa lebih dari 2 menit':'Perlu pembaruan Apps Script (heartbeat)')}${tile('c-done',sel===null?((j&&(state.jrErr||{})[j.JadwalID])?'–':'…'):sel,'Selesai',sel===null?'':pc(sel),'Sudah mengumpulkan ujian')}</div></div></div>`;
+    <div class="lc-cnts">${liveTiles(c).map(t=>tile(t[0],t[1],t[2],t[3],t[4])).join('')}</div></div></div>`;
+}
+/* Baris ringkas: dipakai bila ada lebih dari 2 ujian berlangsung sekaligus agar dashboard tidak terlalu panjang. */
+function liveRowHtml(d,x,off,noRoster){
+  const c=liveCalc(d,x,off,noRoster),{j,P,paket,avg,endMs,id}=c;
+  const chip=(cls,n,lab,tip)=>`<span class="lr-chip ${cls}${n===0?' zero':''}" title="${esc(tip||'')}"><b>${n}</b>${lab}</span>`;
+  return `<div class="panel live-row"><div class="lr-main"><span class="lc-badge"><i></i>BERLANGSUNG</span><h4>${esc(x.nama)}</h4>
+    <p class="muted tiny">👥 ${P} peserta · ⏱ ${esc(paket.DurasiMenit||'-')} menit${paket.MataPelajaran?' · '+esc(paket.MataPelajaran):''}</p></div>
+    <div class="lr-prog" title="Progres rata-rata peserta"><div class="lc-bar"><span style="width:${avg}%"></span></div><b>${avg}%</b></div>
+    <div class="lr-cnts">${liveTiles(c).map(t=>chip(t[0],t[1],t[2],t[4])).join('')}</div>
+    <div class="lr-time"><span class="tiny muted">SISA WAKTU</span><b data-until-hms="${endMs}">${hms(endMs-Date.now())}</b></div>
+    <div class="lr-act"><button type="button" class="btn primary small-btn" onclick="monitorNow()">● Monitor</button>${j?`<button type="button" class="btn light small-btn" onclick="detailUjian('${id}')">Detail →</button><button type="button" class="btn light small-btn" title="Berita acara" onclick="beritaAcara('${id}')">🖨</button>`:''}</div></div>`;
 }
 /* Jadwal HARI INI yang belum waktunya mulai: ditampilkan samar di dashboard admin dengan tanda waktu mulai. */
 function soonJadwal(d){
@@ -538,10 +565,11 @@ function paintLiveCards(d){
   }
   let soonHtml='';
   try{soonHtml=soonJadwal(d).slice(0,3).map(x=>soonCardHtml(x,off)).join('')}catch(e){console.error('soonCardHtml',e)}
-  box.innerHTML=act.slice(0,3).map(x=>{
-    try{return liveCardHtml(d,x,off)}
+  const compact=act.length>2,mk=compact?liveRowHtml:liveCardHtml;
+  box.innerHTML=(compact?act.slice(0,20):act).map(x=>{
+    try{return mk(d,x,off)}
     catch(e){console.error('liveCardHtml',e);
-      try{return liveCardHtml(d,x,off,true)}catch(e2){console.error('liveCardHtml (tanpa roster)',e2)}   // coba lagi tanpa hitungan "Selesai"
+      try{return mk(d,x,off,true)}catch(e2){console.error('liveCardHtml (tanpa roster)',e2)}   // coba lagi tanpa hitungan "Selesai"
       return `<div class="panel live-card"><div class="lc-main"><span class="lc-badge"><i></i>UJIAN SEDANG BERLANGSUNG</span><h3>${esc(x.nama)}</h3><p class="muted tiny">Detail kartu gagal dimuat: ${esc(e&&e.message||e)}</p><div class="lc-actions"><button type="button" class="btn light small-btn" onclick="refreshDashboard(true)">↻ Muat ulang</button></div></div></div>`}
   }).join('')+soonHtml;
 }
