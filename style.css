@@ -1427,4 +1427,47 @@ html.booting #bootSplash{display:grid;position:fixed;inset:0;z-index:10;place-it
   #loginView .lb-stage .lb-demo{display:none}
   #loginView .lb-kids{height:auto;width:min(54vw,240px);max-width:none;margin:0;flex:0 0 auto;filter:none}
 }
-@media(min-width:1800px){#loginView .lb-stage .lb-demo{flex-basis:clamp(360px,27vw,500px)}#loginView .lb-kids{height:clamp(300px,18vw,420px)}}
+
+/* ===== Login desktop: skala mengikuti layar, tanpa scroll (v1.8.58) =====
+   --u = 1px pada layar 1920x1005; mengecil/membesar mengikuti sisi layar yang lebih sempit. */
+@media(min-width:961px){
+  html:has(#loginView:not(.hidden)),body:has(#loginView:not(.hidden)){overflow:hidden;height:100%}
+  #loginView.login-wrap{--u:clamp(.55px,min(.052vw,.0995vh),1.5px);height:100vh;height:100dvh;min-height:0;overflow:hidden}
+  #loginView .login-brand{padding:calc(var(--u)*72) calc(var(--u)*80);gap:calc(var(--u)*24)}
+  #loginView .lb-top{gap:calc(var(--u)*16)}
+  #loginView .brand-mark{height:calc(var(--u)*64);width:calc(var(--u)*64);border-radius:calc(var(--u)*18);font-size:calc(var(--u)*19)}
+  #loginView .lb-school .eyebrow{font-size:calc(var(--u)*19)}
+  #loginView .lb-school .tiny{font-size:calc(var(--u)*15)}
+  #loginView .lb-main{flex:1;grid-template-columns:minmax(0,1fr);justify-content:stretch;align-content:center;max-width:none;width:100%;gap:calc(var(--u)*30)}
+  #loginView .login-brand h1{font-size:calc(var(--u)*92);letter-spacing:calc(var(--u)*-2.5);white-space:nowrap}
+  #loginView .login-brand .lb-desc{font-size:calc(var(--u)*22);max-width:34em}
+  /* kotak di kiri, anak di kanan; kotak sejajar di tengah antara deskripsi (atas) dan catatan (bawah) */
+  #loginView .lb-stage{display:flex;align-items:flex-end;justify-content:flex-start;gap:0;margin:0;width:calc(100% + var(--u)*80)}   /* melebar sampai garis biru/putih */
+  #loginView .lb-stage .lb-demo{flex:0 0 calc(var(--u)*420);width:calc(var(--u)*420);max-width:none;margin:0;padding:calc(var(--u)*24) calc(var(--u)*26);border-radius:calc(var(--u)*22)}
+  #loginView .lb-demo-head{font-size:calc(var(--u)*16);margin-bottom:calc(var(--u)*14)}
+  #loginView .lb-demo-head b{font-size:calc(var(--u)*18)}
+  #loginView .lb-grid{gap:calc(var(--u)*9)}
+  #loginView .lb-grid i{height:calc(var(--u)*46);font-size:calc(var(--u)*16);border-radius:calc(var(--u)*12)}
+  #loginView .lb-bar{height:calc(var(--u)*8);margin-top:calc(var(--u)*16)}
+  #loginView .lb-kids{height:calc(var(--u)*285);width:auto;flex:0 0 auto;margin:0 auto calc(var(--u)*-14)}   /* center antara kotak dan garis */
+  #loginView .lb-note{font-size:calc(var(--u)*16)}
+
+  #loginView .login-side{padding:calc(var(--u)*40)}
+  #loginView .login-card{max-width:calc(var(--u)*520)}
+  #loginView .login-card h2{font-size:calc(var(--u)*44)}
+  #loginView .login-card>.lc-sub{font-size:calc(var(--u)*18);margin:calc(var(--u)*8) 0 calc(var(--u)*30)}
+  #loginView .login-card label{font-size:calc(var(--u)*16);margin-bottom:calc(var(--u)*9)}
+  #loginView .field{margin-top:calc(var(--u)*22)}
+  #loginView .role-switch{padding:calc(var(--u)*5);gap:calc(var(--u)*4);border-radius:calc(var(--u)*16)}
+  #loginView .role-switch button{padding:calc(var(--u)*14) calc(var(--u)*8);font-size:calc(var(--u)*16);border-radius:calc(var(--u)*12)}
+  #loginView .role-switch .ic{width:calc(var(--u)*19);height:calc(var(--u)*19)}
+  #loginView .input-wrap input{height:calc(var(--u)*60);font-size:calc(var(--u)*17);padding-left:calc(var(--u)*50);border-radius:calc(var(--u)*15)}
+  #loginView .input-wrap .lead{left:calc(var(--u)*17);width:calc(var(--u)*21);height:calc(var(--u)*21)}
+  #loginView .pw-toggle{height:calc(var(--u)*44);width:calc(var(--u)*44)}
+  #loginView .pw-toggle .ic{width:calc(var(--u)*21);height:calc(var(--u)*21)}
+  #loginView .login-card .btn.primary{height:calc(var(--u)*62);font-size:calc(var(--u)*18);border-radius:calc(var(--u)*15);margin-top:calc(var(--u)*28)}
+  #loginView .lc-help{font-size:calc(var(--u)*15);padding:calc(var(--u)*14) calc(var(--u)*16);margin-top:calc(var(--u)*24);border-radius:calc(var(--u)*14)}
+  #loginView .lc-help .ic{width:calc(var(--u)*20);height:calc(var(--u)*20)}
+  #loginView .install-btn{height:calc(var(--u)*52);font-size:calc(var(--u)*16);margin-top:calc(var(--u)*14)}
+  #loginView .install-hint{font-size:calc(var(--u)*14);margin:calc(var(--u)*10) 0 0}
+}
