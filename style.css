@@ -1531,12 +1531,10 @@ input,textarea,select{scroll-margin:24vh 0}
 .dc-attn .dc-empty small{grid-area:s;align-self:start;max-width:none}
 .dc-attn .dc-head{margin-bottom:14px}
 /* (5) hitungan 0 untuk Idle/Offline tidak lagi menyala merah/kuning */
-.lc-cnt.zero.c-idle,.lc-cnt.zero.c-off{background:#f3f5f9;color:#8c96aa}
-.lc-cnt.zero.c-idle b,.lc-cnt.zero.c-off b{font-weight:700}
 
 /* ===== Dashboard: kotak "Belum masuk" + baris ringkas untuk banyak ujian (v1.8.63) ===== */
 .lc-cnts{grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
-.lc-cnt.c-wait,.lr-chip.c-wait{background:#eef1f7;color:#55627d}
+.lc-cnt.c-wait,.lr-chip.c-wait{background:#f1ebff;color:#6d3fd1}
 .lc-cnt span{white-space:nowrap}
 @media(max-width:560px){.lc-cnts{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .live-row{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(110px,.8fr) auto auto auto;grid-template-areas:"m p c t a";gap:12px 22px;align-items:center;padding:14px 20px;margin-bottom:10px;border-left:4px solid #15966b}
@@ -1554,7 +1552,6 @@ input,textarea,select{scroll-margin:24vh 0}
 .lr-chip.c-idle{background:#fff5df;color:#9a6814}
 .lr-chip.c-off{background:#fdecee;color:#b5263d}
 .lr-chip.c-done{background:#e8f0ff;color:#1e4fc5}
-.lr-chip.zero.c-idle,.lr-chip.zero.c-off{background:#f3f5f9;color:#8c96aa}
 .lr-time{text-align:right;white-space:nowrap}
 .lr-time .tiny{display:block;font-size:11.5px}
 .lr-time b{font:800 19px/1.2 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#d9485f;letter-spacing:.5px}
