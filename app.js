@@ -341,7 +341,7 @@ async function adminPage(page,force){
     if(page==='dashboard'&&!state.dash&&!state._silent)$('adminContent').innerHTML='<div class="empty">Memuat data...</div>';
     if(page==='dashboard'){state._dashPre=callTO(45000,'apiAdminDashboard',state.token);state._dashPre.catch(()=>{})}   // dimuat bersamaan dengan data admin, tidak berurutan
     const need=(PD[page]||[]).filter(k=>!(k in state.adminData));
-    const guruAwal=(page==='teachers'&&!isGuru()&&!state.adminData.guru)?mintaGuru():null;   // daftar guru diminta bersamaan dengan data lain
+    const guruAwal=(page==='teachers'&&!isGuru()&&!state.adminData.guru)?mintaGuru():null;   // Daftar Guru diminta bersamaan dengan data lain
     if(need.length){
       if(!state._silent)$('adminContent').innerHTML='<div class="empty">Memuat data...</div>';   // saat tarik-untuk-segarkan, tampilan lama dipertahankan
       const hasilAwal=page==='results'?mintaHasil():null;   // daftar hasil diminta bersamaan, tidak menunggu data lain
@@ -2412,7 +2412,7 @@ async function renderTeachers(tk,tanpaSegar){
   const boxes=semua.map(m=>`<label class="chk"><input type="checkbox" name="mapel" value="${esc(m)}"${pilih.has(m)?' checked':''}><span>${esc(m)}</span></label>`).join('');
   $('adminContent').innerHTML=pageHead('Data guru','Buat akun guru dan tentukan mata pelajaran yang diampu. Guru hanya dapat mengelola soal, paket, jadwal, token, dan hasil ujian untuk mapelnya.')
   +`<div class="panel form-panel"><h3>${formTitle('guru','guru')}</h3><form id="guruForm" class="form-grid"><div><label>Nama guru *</label><input name="nama" required value="${esc(v.nama||'')}"></div><div><label>Username *</label><input name="username" required autocomplete="off" value="${esc(v.username||'')}"></div><div class="wide"><label>${ed?'Password baru (kosongkan bila tidak diubah)':'Password awal * (min. 6 karakter)'}</label><input name="password" type="text" autocomplete="new-password" minlength="6"${ed?'':' required'}></div><div class="wide"><label>Mata pelajaran yang diampu *</label><p class="chk-hint">Centang satu atau lebih. Mapel yang belum ada bisa diketik di kolom bawah, contoh: Fikih, Akidah Akhlak.</p><div class="chk-list">${boxes}</div><input id="guruMapelBaru" placeholder="Tambah mapel lain, pisahkan dengan koma" style="margin-top:8px"></div><div class="form-actions"><button class="btn primary">${ed?'Simpan perubahan':'Simpan guru'}</button>${cancelBtn('guru')}</div></form></div>`
-  +listPanel('guru','Daftar guru',['Nama','Username','Mata Pelajaran','Status','Aksi'],list,g=>[g.nama,g.username,g.mapel.join(' ')].join(' '),
+  +listPanel('guru','Daftar Guru',['Nama','Username','Mata Pelajaran','Status','Aksi'],list,g=>[g.nama,g.username,g.mapel.join(' ')].join(' '),
     g=>[esc(g.nama),`<span class="k-mono">${esc(g.username)}</span>`,g.mapel.map(m=>`<span class="pill">${esc(m)}</span>`).join(' '),pillStatus(g.status),actBtns('guru',g.id,g.status)],
     gOpts('guru',gcGuru(list)));
   paintList('guru');
