@@ -1596,3 +1596,18 @@ input,textarea,select{scroll-margin:24vh 0}
   .sk-val{font-size:20px;min-width:36px;text-align:right}
   .dash-2col.sk .table-panel{padding:16px}
 }
+
+/* ===== Data Guru: pilihan mata pelajaran yang diampu dirapikan (v1.8.66) ===== */
+#guruForm .chk-hint{margin:-2px 0 10px;font-size:12px;color:var(--muted)}
+#guruForm .chk-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+#guruForm .chk{position:relative;display:flex;align-items:center;gap:11px;min-height:48px;padding:10px 14px;border:1.5px solid var(--line);border-radius:12px;background:#fff;color:#2b3550;font-size:14px!important;font-weight:600!important;line-height:1.3;user-select:none;transition:border-color .15s,background .15s,box-shadow .15s}
+#guruForm .chk input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+#guruForm .chk::before{content:"";flex:none;width:22px;height:22px;box-sizing:border-box;border:2px solid #c3cde3;border-radius:7px;background:#fff center/14px no-repeat;transition:background-color .15s,border-color .15s}
+#guruForm .chk span{flex:1;min-width:0;overflow-wrap:anywhere}
+#guruForm .chk:hover{border-color:#9db4ee;background:#f8faff}
+#guruForm .chk:has(input:checked){border-color:var(--blue);background:color-mix(in srgb,var(--blue) 8%,#fff);color:var(--blue-dark);box-shadow:0 0 0 3px color-mix(in srgb,var(--blue) 13%,transparent)}
+#guruForm .chk:has(input:checked)::before{border-color:var(--blue);background-color:var(--blue);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12.5 4.5 4.5L19 7.5'/%3E%3C/svg%3E")}
+#guruForm .chk:has(input:focus-visible){outline:2px solid var(--blue);outline-offset:2px}
+#guruMapelBaru{margin-top:12px!important;border-style:dashed}
+@media(max-width:560px){#guruForm .chk-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#guruForm .chk{min-height:52px;padding:9px 11px;gap:9px;font-size:13.5px!important}#guruForm .chk::before{width:20px;height:20px}}
+@media(max-width:340px){#guruForm .chk-list{grid-template-columns:1fr}}
